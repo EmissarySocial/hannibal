@@ -1,6 +1,6 @@
 # hannibal — Notes for AI Agents
 
-Hannibal is a Go ActivityPub library, layered roughly like the spec itself: [streams](streams/) and [property](property/) wrap JSON-LD data, [vocab](vocab/) holds the vocabulary constants, [sigs](sigs/) signs and verifies HTTP requests, [router](router/) and [validator](validator/) receive inbound activities, [outbox](outbox/), [sender](sender/) and [delivery](delivery/) deliver outbound ones, [collection](collection/) serves and [collections](collections/) traverses AS2 collections, and [clients](clients/) provides stackable `streams.Client` implementations. [corpus](corpus/) holds example documents for tests, and has [its own notes](corpus/AGENTS.md). See [README.md](README.md) for the overview; [datetime/AGENTS.md](datetime/AGENTS.md) has its own notes.
+Hannibal is a Go ActivityPub library, layered roughly like the spec itself: [streams](streams/) and [property](property/) wrap JSON-LD data, [vocab](vocab/) holds the vocabulary constants, [sigs](sigs/) signs and verifies HTTP requests, [router](router/) and [validator](validator/) receive inbound activities, [outbox](outbox/), [sender](sender/) and [delivery](delivery/) deliver outbound ones, [proof](proof/) signs and verifies FEP-8b32 integrity proofs on documents, [collection](collection/) serves and [collections](collections/) traverses AS2 collections, and [clients](clients/) provides stackable `streams.Client` implementations. [corpus](corpus/) holds example documents for tests, and has [its own notes](corpus/AGENTS.md). See [README.md](README.md) for the overview; [datetime/AGENTS.md](datetime/AGENTS.md) has its own notes.
 
 ## streams.Document shares live data: `Map()` and `Object()` are not clones
 
@@ -184,3 +184,26 @@ The `toot` prefix has the same trap. Mastodon's `app/helpers/context_helper.rb` 
 - **`streams.Image` returns no raw remote strings.** `Href` and `URL` return an absolute `http` or `https` address or nothing, and `Summary` and `MediaType` go through the same sanitizer as `Document.String`. An image whose address is refused reports `IsNil`.
 - **[collection](collection/) takes an `http.ResponseWriter` and an `*http.Request`,** and the module no longer depends on echo. Every response, the collection and its pages alike, is `application/activity+json`. The `after` cursor is an item's id, so it is query-escaped in `first`, `next` and the page's `id`. A full page whose last item has no id names no `next`, because an empty cursor reads as a request for the collection itself.
 - **`collections.CountItems` takes the same options as `RangePages`,** and returns an error when it recovers from a panic. It used to return `0, nil`, which reported a failure as an empty collection.
+
+## An integrity proof signs the copy it returns, and verifies only for the document's own actor
+
+`proof.Sign` implements `eddsa-jcs-2022` as Mastodon verifies it (`object_integrity_proof.rb`, read 2026-11-30). Three rules are not visible in the code:
+
+- **The proof repeats the document's whole `@context`.** Mastodon requires the proof's `@context` to begin the document's, and then hashes the document with the proof's `@context` in its place. The cryptosuite's own algorithm copies the document's `@context` into the proof, so the two are equal and both readings hash the same bytes. A proof with a shorter `@context` would need `Sign` to hash a document that differs from the one it returns.
+- **The copy keeps numbers as `json.Number`.** JCS writes every number as ECMAScript does, so `1.0` and `1` hash alike, but an integer above 2^53 cannot be written that way and verifiers disagree on it. Keep such values as strings.
+- **Anything that changes a value breaks the proof.** JCS forgives only key order, whitespace, and how a number or a string is escaped. So sign last: `delivery` signs after it removes the blind recipients, and serializes once.
+
+`TestSign_FEP8b32Vector` reproduces the signature that FEP-8b32 publishes, and `TestVerifyProof_FEP8b32Vector` checks the test verifier in `mastodon_test.go` against the same document, so that verifier is not a mirror of `Sign`.
+
+`proof.Verify` is the reading half. It takes a `streams.Document` and loads through that Document's own client, so the client's address guards are the only ones a key fetch has:
+
+- **The key must be on the actor's origin, and the actor must list it.** The origin alone is not enough, because one server hosts many actors and each can publish a key there. So the key is read from the `assertionMethod` of the actor document, loaded by the `actor` (or `attributedTo`) ID, and its `controller` must be that actor. This is FEP-8b32's rule.
+- **A proof costs two requests at most.** A key on another origin is refused before anything is fetched. A key the actor lists by URL is loaded only when its URL is the proof's `verificationMethod`, and the answer must carry that same `id`.
+- **The actor is always loaded, never read from the document.** An activity can embed an actor object with any key in it. `Verify` reads the signer with `Get`, not `Actor()`, because `Actor()` loads a bare URL and discards the error, and then loads it by ID.
+- **A verified document says who sent it, and nothing about the object inside.** A `Create` verified for one actor can still wrap another actor's object. The caller checks that, as it does after an HTTP signature.
+- **A proof has no age limit.** `created` is not judged, so a verified document can be an old one sent again. Only `expires` is enforced, and only as an RFC 3339 string: `Document.Time` would read a bare number as a Unix time.
+- **A failed load keeps its code, and every refusal is a 403.** A caller that retries on a 403 retries a forgery.
+- **`streams` cannot import `proof`,** because `proof` imports `streams`. So verification is `proof.Verify(document)` and never a method on `Document`; only the property readers (`Proof`, `HasProof`, `AssertionMethod`, and the rest) live there.
+- **`Document.Load` refuses a host that `uri.IsValidURL` refuses,** which includes FEP-8b32's own `server.example`. The tests check that vector with `VerifySignature`, and run `Verify` against `example.com`.
+
+`vectorSecretKey` in `sign_test.go` is FEP-8b32's published test key, and carries `gitleaks:allow` because a fingerprint in `.gitleaksignore` needs a commit that does not exist yet.

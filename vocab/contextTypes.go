@@ -8,6 +8,14 @@ const ContextTypeActivityStreams = "https://www.w3.org/ns/activitystreams"
 // https://w3c.github.io/vc-data-integrity/vocab/security/vocabulary.html
 const ContextTypeSecurity = "https://w3id.org/security/v1"
 
+// ContextTypeDataIntegrity defines the terms of an object integrity proof (FEP-8b32).
+// https://www.w3.org/TR/vc-data-integrity/#contexts-and-vocabularies
+const ContextTypeDataIntegrity = "https://w3id.org/security/data-integrity/v2"
+
+// ContextTypeMultikey defines the terms of a Multikey public key (FEP-521a).
+// https://www.w3.org/TR/cid-1.0/#Multikey
+const ContextTypeMultikey = "https://w3id.org/security/multikey/v1"
+
 // ContextTypeSocialWebMLS describes end-to-end-encrypted messaging using
 // "Message Layer Security" (MLS) protocol defined by the Social Web Foundation
 // https://swicg.github.io/activitypub-e2ee/mls

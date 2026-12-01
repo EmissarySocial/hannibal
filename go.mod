@@ -9,6 +9,7 @@ require (
 	github.com/benpate/rosetta v0.50.0
 	github.com/benpate/turbine v0.14.0
 	github.com/benpate/uri v0.10.0
+	github.com/gowebpki/jcs v1.0.2
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
