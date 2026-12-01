@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
 )
@@ -8,6 +9,16 @@ import (
 // SetProperty sets an individual property within this document.
 func (document *Document) SetProperty(property string, value any) {
 	document.value = document.getValue().Set(property, value)
+}
+
+// RemoveProperty removes a property from the document. On a list, it removes the property
+// from the first item. It changes the document's own map, so Clone first to keep the original.
+func (document *Document) RemoveProperty(name string) {
+
+	// Only a map holds properties. A string or a number has none to remove.
+	if value, isMap := document.getValue().Head().(property.Map); isMap {
+		delete(value, name)
+	}
 }
 
 // SetString sets a string property on the document. On a list, it sets the property of the

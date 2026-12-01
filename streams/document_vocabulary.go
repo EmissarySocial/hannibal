@@ -19,18 +19,19 @@ func (document Document) AtContext() Document {
 	return document.Get(vocab.AtContext)
 }
 
-// ID returns the document's ID property.
+// ID returns the document's ID property, exactly as the other server wrote it. An ID is an
+// address and not text, so it is not sanitized, and it may be any URI or no URI at all.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-id
 func (document Document) ID() string {
 
 	// Try the ActivityPub standard "id" property first
 	if id := document.Get(vocab.PropertyID); id.NotNil() {
-		return id.String()
+		return id.UnsafeString()
 	}
 
 	// Try the JSON-LD standard "@id" property second
 	if id := document.Get(vocab.PropertyID_Alternate); id.NotNil() {
-		return id.String()
+		return id.UnsafeString()
 	}
 
 	// LOL, no.
@@ -297,6 +298,62 @@ func (document Document) PublicKey() Document {
 // PublicKeyPEM returns the document's PublicKeyPEM property.
 func (document Document) PublicKeyPEM() string {
 	return document.Get(vocab.PropertyPublicKeyPEM).String()
+}
+
+// AssertionMethod returns the document's AssertionMethod property: the keys that prove an
+// actor's objects.
+func (document Document) AssertionMethod() Document {
+	return document.Get(vocab.PropertyAssertionMethod)
+}
+
+// Controller returns the document's Controller property: the actor that a key belongs to.
+func (document Document) Controller() Document {
+	return document.Get(vocab.PropertyController)
+}
+
+// PublicKeyMultibase returns the document's PublicKeyMultibase property.
+func (document Document) PublicKeyMultibase() string {
+	return document.Get(vocab.PropertyPublicKeyMultibase).String()
+}
+
+// Proof returns the document's Proof property. It does not say the proof is valid.
+func (document Document) Proof() Document {
+	return document.Get(vocab.PropertyProof)
+}
+
+// HasProof returns TRUE if the document carries a proof. It does not say the proof is valid.
+func (document Document) HasProof() bool {
+	return document.Proof().NotNil()
+}
+
+// VerificationMethod returns the document's VerificationMethod property: the key that made a proof.
+func (document Document) VerificationMethod() Document {
+	return document.Get(vocab.PropertyVerificationMethod)
+}
+
+// ProofPurpose returns the document's ProofPurpose property.
+func (document Document) ProofPurpose() string {
+	return document.Get(vocab.PropertyProofPurpose).String()
+}
+
+// ProofValue returns the document's ProofValue property: the signature of a proof.
+func (document Document) ProofValue() string {
+	return document.Get(vocab.PropertyProofValue).String()
+}
+
+// Cryptosuite returns the document's Cryptosuite property: the algorithm of a proof.
+func (document Document) Cryptosuite() string {
+	return document.Get(vocab.PropertyCryptosuite).String()
+}
+
+// Created returns the document's Created property: the time a proof was made.
+func (document Document) Created() time.Time {
+	return document.Get(vocab.PropertyCreated).Time()
+}
+
+// Expires returns the document's Expires property: the time a proof stops being valid.
+func (document Document) Expires() time.Time {
+	return document.Get(vocab.PropertyExpires).Time()
 }
 
 // Result returns the document's Result property.

@@ -159,7 +159,7 @@ func FuzzOptionsClientLoad(f *testing.F) {
 
 		// ID() sanitizes its value as HTML, so compare the raw id the inner client returned
 		require.Equal(t, client, result.Client())
-		require.Equal(t, url, result.Get(vocab.PropertyID).rawString())
+		require.Equal(t, url, result.Get(vocab.PropertyID).UnsafeString())
 	})
 }
 

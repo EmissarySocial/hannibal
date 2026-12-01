@@ -1,0 +1,169 @@
+package streams
+
+import (
+	"testing"
+	"time"
+
+	"github.com/benpate/hannibal/vocab"
+	"github.com/stretchr/testify/require"
+)
+
+// TestDocument_ID_IsNotSanitized confirms that an ID is returned exactly as it was written,
+// because it is an address that is compared and loaded, and not text that is displayed
+func TestDocument_ID_IsNotSanitized(t *testing.T) {
+
+	cases := map[string]string{
+		"URL":            "https://example.com/users/alice",
+		"Entity":         "https://example.com/?a=1&amp;b=2",
+		"Ampersand":      "https://example.com/?a=1&b=2",
+		"Tags":           "https://example.com/<b>alice</b>",
+		"Script":         "<script>alert(1)</script>",
+		"NotAURL":        "urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66",
+		"MLSStyle":       "mls:group/1234#member",
+		"Whitespace":     " https://example.com/a b ",
+		"ControlAndNull": "https://example.com/\x00\n",
+	}
+
+	for name, id := range cases {
+		t.Run(name, func(t *testing.T) {
+
+			// As a property of an object, in both spellings
+			require.Equal(t, id, NewDocument(map[string]any{vocab.PropertyID: id}).ID())
+			require.Equal(t, id, NewDocument(map[string]any{vocab.PropertyID_Alternate: id}).ID())
+
+			// As a bare value, and as the ID of a nested property
+			require.Equal(t, id, NewDocument(id).ID())
+			require.Equal(t, id, NewDocument(map[string]any{vocab.PropertyActor: id}).ActorID())
+			require.Equal(t, []string{id}, []string(NewDocument([]any{id}).IDs()))
+		})
+	}
+
+	// An object with no ID still has none
+	require.Empty(t, NewDocument(map[string]any{vocab.PropertyName: "Alice"}).ID())
+	require.Empty(t, NilDocument().ID())
+	require.Empty(t, Document{}.ID())
+}
+
+// TestDocument_UnsafeString confirms that UnsafeString returns what String removes
+func TestDocument_UnsafeString(t *testing.T) {
+
+	const raw = `<b>Fish &amp; Chips</b><script>alert(1)</script>`
+
+	document := NewDocument(map[string]any{vocab.PropertyName: raw})
+
+	require.Equal(t, raw, document.Get(vocab.PropertyName).UnsafeString())
+	require.Equal(t, "Fish & Chips", document.Get(vocab.PropertyName).String())
+	require.Equal(t, "Fish & Chips", document.Name())
+
+	// A list reads as its first item. An object is not a string, so it reads as empty: use ID.
+	require.Equal(t, raw, NewDocument([]any{raw, "second"}).UnsafeString())
+	require.Empty(t, NewDocument(map[string]any{vocab.PropertyID: raw}).UnsafeString())
+	require.Empty(t, NilDocument().UnsafeString())
+	require.Empty(t, Document{}.UnsafeString())
+}
+
+// TestDocument_ProofAccessors confirms each accessor that reads an integrity proof or a Multikey
+func TestDocument_ProofAccessors(t *testing.T) {
+
+	document := NewDocument(map[string]any{
+		vocab.PropertyID: "https://example.com/users/alice",
+		vocab.PropertyAssertionMethod: []any{
+			map[string]any{
+				vocab.PropertyID:                 "https://example.com/users/alice#ed25519-key",
+				vocab.PropertyType:               vocab.SecurityTypeMultikey,
+				vocab.PropertyController:         "https://example.com/users/alice",
+				vocab.PropertyPublicKeyMultibase: "z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2",
+			},
+			"https://example.com/keys/2",
+		},
+		vocab.PropertyProof: map[string]any{
+			vocab.PropertyType:               vocab.SecurityTypeDataIntegrityProof,
+			vocab.PropertyCryptosuite:        "eddsa-jcs-2022",
+			vocab.PropertyVerificationMethod: "https://example.com/users/alice#ed25519-key",
+			vocab.PropertyProofPurpose:       "assertionMethod",
+			vocab.PropertyProofValue:         "z42ffGu6AUKPCFcFPiabmUvnGLPJzC7e4DGWC52NUasSSH37UMa9c58tdgVszUcZfytxa4fQ5TYHaJENCxUDe9SdL",
+			vocab.PropertyCreated:            "2023-02-24T23:36:38Z",
+			vocab.PropertyExpires:            "2033-02-24T23:36:38Z",
+		},
+	})
+
+	require.True(t, document.HasProof())
+
+	proof := document.Proof()
+	require.True(t, proof.IsMap())
+	require.Equal(t, "eddsa-jcs-2022", proof.Cryptosuite())
+	require.Equal(t, "assertionMethod", proof.ProofPurpose())
+	require.Equal(t, "https://example.com/users/alice#ed25519-key", proof.VerificationMethod().ID())
+	require.True(t, proof.ProofValue() != "" && proof.ProofValue()[0] == 'z')
+	require.Equal(t, time.Date(2023, 2, 24, 23, 36, 38, 0, time.UTC), proof.Created().UTC())
+	require.Equal(t, time.Date(2033, 2, 24, 23, 36, 38, 0, time.UTC), proof.Expires().UTC())
+
+	// The keys are walked with Range, which loads nothing, and a key listed by URL keeps its ID
+	ids := make([]string, 0, 2)
+
+	for method := range document.AssertionMethod().Range() {
+		ids = append(ids, method.ID())
+	}
+
+	require.Equal(t, []string{"https://example.com/users/alice#ed25519-key", "https://example.com/keys/2"}, ids)
+
+	key := document.AssertionMethod().Head()
+	require.Equal(t, "https://example.com/users/alice", key.Controller().ID())
+	require.Equal(t, "z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2", key.PublicKeyMultibase())
+}
+
+// TestDocument_HasProof confirms that only a present, non-empty proof counts
+func TestDocument_HasProof(t *testing.T) {
+
+	require.True(t, NewDocument(map[string]any{vocab.PropertyProof: "anything"}).HasProof())
+	require.True(t, NewDocument(map[string]any{vocab.PropertyProof: []any{map[string]any{"type": "x"}}}).HasProof())
+
+	require.False(t, NewDocument(map[string]any{vocab.PropertyProof: nil}).HasProof())
+	require.False(t, NewDocument(map[string]any{vocab.PropertyProof: map[string]any{}}).HasProof())
+	require.False(t, NewDocument(map[string]any{vocab.PropertyID: "https://example.com/1"}).HasProof())
+	require.False(t, NilDocument().HasProof())
+	require.False(t, Document{}.HasProof())
+}
+
+// TestDocument_RemoveProperty confirms that a property is removed from a map, from the first
+// item of a list, and from nothing else
+func TestDocument_RemoveProperty(t *testing.T) {
+
+	t.Run("Map", func(t *testing.T) {
+		document := NewDocument(map[string]any{vocab.PropertyID: "id", vocab.PropertyName: "name"})
+		document.RemoveProperty(vocab.PropertyName)
+		require.Equal(t, map[string]any{vocab.PropertyID: "id"}, map[string]any(document.Map()))
+
+		// Removing what is not there changes nothing
+		document.RemoveProperty(vocab.PropertyName)
+		require.Equal(t, map[string]any{vocab.PropertyID: "id"}, map[string]any(document.Map()))
+	})
+
+	t.Run("ListUsesFirstItem", func(t *testing.T) {
+		first := map[string]any{vocab.PropertyName: "first"}
+		second := map[string]any{vocab.PropertyName: "second"}
+		document := NewDocument([]any{first, second})
+		document.RemoveProperty(vocab.PropertyName)
+		require.Empty(t, first)
+		require.Equal(t, "second", second[vocab.PropertyName])
+	})
+
+	t.Run("CloneKeepsTheOriginal", func(t *testing.T) {
+		original := NewDocument(map[string]any{vocab.PropertyID: "id", vocab.PropertyProof: map[string]any{"type": "x"}})
+		copied := original.Clone()
+		copied.RemoveProperty(vocab.PropertyProof)
+		require.True(t, original.HasProof())
+		require.False(t, copied.HasProof())
+	})
+
+	t.Run("NothingToRemove", func(t *testing.T) {
+		for _, value := range []any{nil, "https://example.com/1", 7, true, []any{}, []any{"x"}} {
+			document := NewDocument(value)
+			require.NotPanics(t, func() { document.RemoveProperty(vocab.PropertyName) })
+			require.Equal(t, NewDocument(value).Value(), document.Value())
+		}
+
+		empty := Document{}
+		require.NotPanics(t, func() { empty.RemoveProperty(vocab.PropertyName) })
+	})
+}

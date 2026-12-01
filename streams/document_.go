@@ -169,7 +169,7 @@ func (document Document) Get(key string) Document {
 		// string is actually a loadable URL. Empty or non-URL strings have
 		// nothing to load; attempting to do so would recurse infinitely through
 		// Load -> ID -> Get (Load and ID both call Get on this same string).
-		if uri.IsValidURL(document.rawString()) {
+		if uri.IsValidURL(document.UnsafeString()) {
 			if loaded, err := document.Load(); err == nil {
 				document.value = loaded.value
 			}
@@ -331,18 +331,19 @@ func (document Document) MapKeys() sliceof.String {
 // String returns the current object as a pure string (no HTML).
 // This value is filtered by blueMonday, so it is safe to use in HTML.
 func (document Document) String() string {
-	return plainText(document.rawString())
+	return plainText(document.UnsafeString())
 }
 
 // HTMLString returns the document's value as an HTML string.
 // The value is filtered by bluemonday, so it is safe to use in HTML.
 func (document Document) HTMLString() string {
-	result := document.rawString()
+	result := document.UnsafeString()
 	return ugcPolicy.Sanitize(result)
 }
 
-// String returns the current object as a string value
-func (document Document) rawString() string {
+// UnsafeString returns the value exactly as the other server wrote it, HTML included. Use it
+// only to compare or verify a value, and never to display one: String and HTMLString are for that.
+func (document Document) UnsafeString() string {
 
 	if getter, ok := document.value.(property.IsStringer); ok {
 		return getter.String()
