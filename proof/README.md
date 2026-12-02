@@ -46,7 +46,7 @@ signerID, err := proof.Verify(document)
 `Verify` returns the ID of the actor that made the proof, or an error. It loads through the Document's own client, and accepts a proof only when all of these hold:
 
 1. **The document is one object,** not a list of them, and not a bare URL.
-2. **It names exactly one actor:** the `actor` of an activity, or the `attributedTo` of an object. A document that carries both must name the same actor in each.
+2. **It names exactly one actor:** the `actor` of an activity, or the `attributedTo` of an object, written as one address or one object with an `id`. A document that carries both must name the same actor in each.
 3. **The proof's `verificationMethod` is on that actor's origin.** A key on any other origin is refused before anything is fetched.
 4. **The actor document, loaded by that ID, lists the key under `assertionMethod`.** An actor that the document embeds is never read. The key is either embedded there, or listed by URL and loaded.
 5. **The key is a `Multikey` whose `controller` is the actor,** and a loaded key carries the `id` that was asked for.

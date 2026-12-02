@@ -1382,3 +1382,43 @@ func FuzzVerify_Tamper(f *testing.F) {
 		require.Empty(t, signerID)
 	})
 }
+
+// TestSigner_ExactlyOne confirms that a document names a signer only when its actor is one
+// string or one object with a string id, so that a nested list cannot hide a second actor
+func TestSigner_ExactlyOne(t *testing.T) {
+
+	const alice = "https://example.com/users/alice"
+	const victim = "https://victim.example.org/users/bob"
+
+	for name, test := range map[string]struct {
+		actor    any
+		expected string
+	}{
+		"String":             {alice, alice},
+		"Object":             {map[string]any{"id": alice}, alice},
+		"ListOfOne":          {[]any{alice}, alice},
+		"ListOfOneObject":    {[]any{map[string]any{"id": alice}}, alice},
+		"ListOfTwo":          {[]any{alice, victim}, ""},
+		"NestedList":         {[]any{[]any{alice, victim}}, ""},
+		"NestedListOfOne":    {[]any{[]any{alice}}, ""},
+		"ObjectWithIDList":   {map[string]any{"id": []any{alice, victim}}, ""},
+		"ObjectWithIDObject": {map[string]any{"id": map[string]any{"id": alice}}, ""},
+		"ObjectWithNoID":     {map[string]any{"name": "Alice"}, ""},
+		"Number":             {7, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			// As an activity's actor
+			activity := streams.NewDocument(map[string]any{vocab.PropertyActor: test.actor})
+			require.Equal(t, test.expected, signer(activity))
+
+			// As an object's author
+			object := streams.NewDocument(map[string]any{vocab.PropertyAttributedTo: test.actor})
+			require.Equal(t, test.expected, signer(object))
+
+			// Beside a plain actor, the author must be exactly that one too
+			both := streams.NewDocument(map[string]any{vocab.PropertyActor: alice, vocab.PropertyAttributedTo: test.actor})
+			require.Equal(t, test.expected, signer(both))
+		})
+	}
+}

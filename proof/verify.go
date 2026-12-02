@@ -202,30 +202,48 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 // string unless there is exactly one
 func signer(document streams.Document) string {
 
-	result := signerOf(document)
-
-	// RULE: Exactly one. A list reads as its first item, which would hide a second actor.
-	if result.Len() != 1 {
-		return ""
-	}
+	result := oneID(signerOf(document))
 
 	// RULE: An `attributedTo` beside an `actor` must name the same one, or the proof of
 	// either could pass as the word of the other
 	attributedTo := document.Get(vocab.PropertyAttributedTo)
 
 	if attributedTo.IsNil() {
-		return result.ID()
+		return result
 	}
 
-	if attributedTo.Len() != 1 {
+	if oneID(attributedTo) != result {
 		return ""
 	}
 
-	if attributedTo.ID() != result.ID() {
+	return result
+}
+
+// oneID returns the ID that a value names, and an empty string unless it names exactly one: a
+// string, or an object whose `id` is a string, alone or as the only item of a list
+func oneID(value streams.Document) string {
+
+	// RULE: Exactly one. A list reads as its first item, which would hide a second actor.
+	if value.Len() != 1 {
 		return ""
 	}
 
-	return result.ID()
+	item := value.Head()
+
+	if item.IsString() {
+		return item.ID()
+	}
+
+	// RULE: A nested list, or an `id` that is itself a list, also reads as its first item
+	if !item.IsMap() {
+		return ""
+	}
+
+	if _, isString := item.Map()[vocab.PropertyID].(string); !isString {
+		return ""
+	}
+
+	return item.ID()
 }
 
 // signerOf returns the `actor` of an activity, or the `attributedTo` of an object. A document
