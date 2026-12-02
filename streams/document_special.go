@@ -457,5 +457,6 @@ func (document Document) PreferredInbox() string {
 		return sharedInbox
 	}
 
-	return document.Inbox().String()
+	// An inbox is an address, so it is read by its id and never as text
+	return document.Inbox().ID()
 }

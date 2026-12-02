@@ -753,3 +753,73 @@ func TestDocument_SummaryWithTagLinks_WordBoundary(t *testing.T) {
 	check("_#go", "_#go")
 	check("é#go", "é#go")
 }
+
+// TestDocument_PreferredInbox_Shapes confirms that an inbox is read as an address, whether
+// the other server wrote a URL, a list, or an object, and that reading it loads nothing
+func TestDocument_PreferredInbox_Shapes(t *testing.T) {
+
+	const inboxURL = "https://example.com/users/alice/inbox"
+	const sharedURL = "https://example.com/inbox"
+
+	shapes := func(url string) map[string]any {
+		return map[string]any{
+			"a URL":             url,
+			"a list of one URL": []any{url},
+			"an object":         map[string]any{"type": "OrderedCollection", "id": url},
+			"an object's @id":   map[string]any{"@id": url},
+		}
+	}
+
+	for name, inbox := range shapes(inboxURL) {
+		t.Run("inbox as "+name, func(t *testing.T) {
+			client := &countingClient{}
+			actor := NewDocument(mapof.Any{vocab.PropertyType: vocab.ActorTypePerson, vocab.PropertyInbox: inbox}, WithClient(client))
+
+			require.Equal(t, inboxURL, actor.PreferredInbox())
+			require.Zero(t, client.loads)
+		})
+	}
+
+	for name, shared := range shapes(sharedURL) {
+		t.Run("sharedInbox as "+name, func(t *testing.T) {
+			client := &countingClient{}
+			actor := NewDocument(mapof.Any{
+				vocab.PropertyType:      vocab.ActorTypePerson,
+				vocab.PropertyInbox:     inboxURL,
+				vocab.PropertyEndpoints: mapof.Any{vocab.EndpointSharedInbox: shared},
+			}, WithClient(client))
+
+			require.Equal(t, sharedURL, actor.Endpoints().SharedInbox())
+			require.Equal(t, sharedURL, actor.PreferredInbox())
+			require.Zero(t, client.loads)
+		})
+	}
+
+	t.Run("an address is not rewritten", func(t *testing.T) {
+
+		// String would decode the entity, and an address must compare as it was written
+		const written = "https://example.com/inbox?a=1&amp;b=2"
+
+		actor := NewDocument(mapof.Any{
+			vocab.PropertyInbox:     written,
+			vocab.PropertyEndpoints: mapof.Any{vocab.EndpointSharedInbox: written},
+		})
+
+		require.Equal(t, written, actor.Endpoints().SharedInbox())
+		require.Equal(t, written, NewDocument(mapof.Any{vocab.PropertyInbox: written}).PreferredInbox())
+	})
+
+	t.Run("no inbox", func(t *testing.T) {
+		actor := NewDocument(mapof.Any{vocab.PropertyType: vocab.ActorTypePerson})
+		require.Empty(t, actor.PreferredInbox())
+		require.Empty(t, actor.Endpoints().SharedInbox())
+	})
+
+	t.Run("an empty shared inbox falls back to the inbox", func(t *testing.T) {
+		actor := NewDocument(mapof.Any{
+			vocab.PropertyInbox:     inboxURL,
+			vocab.PropertyEndpoints: mapof.Any{vocab.EndpointSharedInbox: mapof.Any{"type": "OrderedCollection"}},
+		})
+		require.Equal(t, inboxURL, actor.PreferredInbox())
+	})
+}

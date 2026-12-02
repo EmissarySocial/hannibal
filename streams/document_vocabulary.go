@@ -373,7 +373,7 @@ func (document Document) Replies() Document {
 // SharedInbox returns the document's SharedInbox property.
 // https://www.w3.org/TR/activitypub/#sharedInbox
 func (document Document) SharedInbox() string {
-	return document.Get(vocab.EndpointSharedInbox).String()
+	return document.Get(vocab.EndpointSharedInbox).ID()
 }
 
 // Shares returns the document's Shares property.
