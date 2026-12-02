@@ -7,6 +7,7 @@ import (
 	"net/http/httputil"
 
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/validator"
 	"github.com/benpate/hannibal/vocab"
@@ -21,6 +22,54 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 
 	config := NewReceiveConfig(options...)
 
+	activity, err = readActivity(request, client, config)
+
+	if err != nil {
+		return streams.NilDocument(), derp.Wrap(err, location, "Reading activity")
+	}
+
+	// Validate the activity using injected Validators
+	if isValid := validateRequest(request, &activity, config.Validators); !isValid {
+		log.Trace().Msg("Hannibal Router: Received activity is not valid")
+		return streams.NilDocument(), derp.Unauthorized(location, "Cannot validate received activity", activity.Value())
+	}
+
+	// Return the parsed activity to the caller (vöïlä!)
+	return activity, nil
+}
+
+// ReceiveSigned reads an incoming HTTP request and returns its activity with the HTTP signature
+// that delivered it. The signer need not be the activity's actor: the caller compares the two.
+func ReceiveSigned(request *http.Request, client streams.Client, options ...Option) (streams.Document, sigs.Signature, error) {
+
+	const location = "hannibal.router.ReceiveSigned"
+
+	config := NewReceiveConfig(options...)
+
+	activity, err := readActivity(request, client, config)
+
+	if err != nil {
+		return streams.NilDocument(), sigs.Signature{}, derp.Wrap(err, location, "Reading activity")
+	}
+
+	// RULE: Only a verified signature. An unsigned request, and one whose key cannot be found,
+	// are refused, because nothing else here says who delivered the activity.
+	signature, isSigned := verifySignature(request, &activity, config.Validators)
+
+	if !isSigned {
+		log.Trace().Msg("Hannibal Router: Received activity is not signed")
+		return streams.NilDocument(), sigs.Signature{}, derp.Unauthorized(location, "Cannot verify the signature of the received activity")
+	}
+
+	// Signed, sealed, delivered
+	return activity, signature, nil
+}
+
+// readActivity reads the request body, within the configured limit, and parses it as an activity
+func readActivity(request *http.Request, client streams.Client, config ReceiveConfig) (streams.Document, error) {
+
+	const location = "hannibal.router.readActivity"
+
 	// Read the body, capped at config.MaxBodySize so a hostile peer cannot force an
 	// unbounded allocation. An oversized body returns an error rather than truncating.
 	body, err := re.ReadRequestBody(request, config.MaxBodySize)
@@ -30,7 +79,7 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 	}
 
 	// Try to retrieve the object from the buffer
-	activity = streams.NilDocument(streams.WithClient(client))
+	activity := streams.NilDocument(streams.WithClient(client))
 
 	// A body that will not parse is a malformed request from the peer, not a server fault, so it
 	// returns 400 Bad Request. json.Unmarshal errors are otherwise codeless and would surface as a
@@ -50,14 +99,30 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 		fmt.Println("")
 	}
 
-	// Validate the activity using injected Validators
-	if isValid := validateRequest(request, &activity, config.Validators); !isValid {
-		log.Trace().Msg("Hannibal Router: Received activity is not valid")
-		return streams.NilDocument(), derp.Unauthorized(location, "Cannot validate received activity", activity.Value())
+	return activity, nil
+}
+
+// verifySignature runs the validator chain up to its HTTPSig validator, and returns the
+// signature that validator verifies. Validators after it are not consulted.
+func verifySignature(request *http.Request, activity *streams.Document, validators []Validator) (sigs.Signature, bool) {
+
+	for _, item := range validators {
+
+		// The HTTPSig validator decides. It carries the key finder and the verifier options.
+		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
+			signature, result := signatureValidator.Signature(request, activity)
+			return signature, result == validator.ResultValid
+		}
+
+		// RULE: A validator ahead of it may refuse the request, but cannot stand in for a
+		// signature, so its ResultValid is not an answer here
+		if item.Validate(request, activity) == validator.ResultInvalid {
+			return sigs.Signature{}, false
+		}
 	}
 
-	// Return the parsed activity to the caller (vöïlä!)
-	return activity, nil
+	// A chain with no HTTPSig validator can verify no signature
+	return sigs.Signature{}, false
 }
 
 func validateRequest(request *http.Request, document *streams.Document, validators []Validator) bool {

@@ -250,6 +250,36 @@ func TestHTTPSig_WrongKey(t *testing.T) {
 	require.Equal(t, ResultInvalid, v.Validate(request, &activity))
 }
 
+// TestHTTPSig_Signature confirms that Signature reports who signed a request and does not
+// compare the signer to the activity's actor, which Validate does
+func TestHTTPSig_Signature(t *testing.T) {
+
+	const relayID = "https://relay.example.com/actor"
+
+	request, keyFinder := signedRequestForActor(t, relayID+"#main-key")
+	v := NewHTTPSig(keyFinder)
+
+	// The activity names another actor, as a post that a relay forwards does
+	activity := actorDocument("https://example.com/users/alice")
+
+	signature, result := v.Signature(request, &activity)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, relayID, signature.ActorID())
+	require.Equal(t, ResultInvalid, v.Validate(request, &activity))
+
+	// When the signer is the actor, both agree
+	own := actorDocument(relayID)
+	_, result = v.Signature(request, &own)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, ResultValid, v.Validate(request, &own))
+
+	// A request that cannot be verified names no signer
+	failing := func(string) (string, error) { return "", derp.NotFound("test", "Key not found") }
+	signature, result = NewHTTPSig(failing).Signature(request, &activity)
+	require.Equal(t, ResultUnknown, result)
+	require.Empty(t, signature.ActorID())
+}
+
 // TestHTTPSig_OptionsReachVerifier confirms that options given to NewHTTPSig are actually forwarded
 // to sigs.Verify, rather than being accepted and quietly dropped.
 func TestHTTPSig_OptionsReachVerifier(t *testing.T) {

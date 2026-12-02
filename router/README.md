@@ -55,3 +55,19 @@ myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 - `WithValidators(...)` — replace the validator chain (defaults to HTTP Signature verification). See [validator](../validator/) for the available checks.
 - `WithPublicKeyFinder(...)` — supply the key finder used to verify signatures.
 - `WithMaxBodySize(bytes)` — cap the request body size.
+
+### When the sender is not the author
+
+`ReceiveRequest` accepts a request only when the actor that signed it is the actor the activity names. A relay breaks that rule on purpose: it signs another actor's post with its own key. For an inbox that expects this, use `ReceiveSigned`:
+
+```go
+activity, signature, err := router.ReceiveSigned(request, client, options...)
+
+if signature.ActorID() == activity.ActorID() {
+	// The sender speaks for itself
+} else {
+	// The sender forwarded someone else's activity
+}
+```
+
+`ReceiveSigned` takes the same options, and returns the activity with the verified HTTP signature that delivered it. It refuses an unsigned request, and one whose key cannot be found. The signature says who delivered the activity and nothing about who wrote it, so a forwarded activity is unproven until its author is verified another way, such as an integrity proof ([proof](../proof/)) or a fetch from its origin.

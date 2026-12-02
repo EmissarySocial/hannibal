@@ -43,11 +43,32 @@ func (validator HTTPSig) WithOptions(options ...sigs.VerifierOption) HTTPSig {
 }
 
 // Validate uses the hannibal/sigs library to verify that the HTTP
-// request is signed with a valid key.
+// request is signed with a valid key, by the actor that the activity names.
 func (validator HTTPSig) Validate(request *http.Request, activity *streams.Document) Result {
 
+	signature, result := validator.Signature(request, activity)
+
+	if result != ResultValid {
+		return result
+	}
+
+	// Actor who owns the signature must match the Actor in the Activity. The actor is read as
+	// an ID, which loads nothing: `Actor()` is empty for a bare URL when the activity has no client.
+	if activityActorID := activity.ActorID(); signature.ActorID() != activityActorID {
+		log.Trace().Str("signatureActor", signature.ActorID()).Str("activityActor", activityActorID).Msg("Hannibal Inbox: HTTP Signature Actor does not match Activity Actor")
+		return ResultInvalid
+	}
+
+	log.Trace().Msg("Hannibal Inbox: HTTP Signature Verified")
+	return ResultValid
+}
+
+// Signature verifies the request's HTTP signature and returns it. It says who signed the
+// request, and does not compare the signer to the actor that the activity names.
+func (validator HTTPSig) Signature(request *http.Request, activity *streams.Document) (sigs.Signature, Result) {
+
 	if !sigs.HasSignature(request) {
-		return ResultUnknown
+		return sigs.Signature{}, ResultUnknown
 	}
 
 	// Try to use the KeyFinder configured in this Validator.
@@ -73,30 +94,22 @@ func (validator HTTPSig) Validate(request *http.Request, activity *streams.Docum
 		return key, err
 	}
 
-	// Verify the request using the Actor's public key
+	// Verify the request using the signer's public key
 	signature, err := sigs.Verify(request, findKey, validator.options...)
 
 	// RULE: A signature whose key cannot be found proves nothing either way, so the next
 	// validator decides. A deleted account signs its last Delete with a key that is already gone.
 	if (err != nil) && keyNotFound {
 		log.Trace().Err(err).Msg("Hannibal Inbox: Signing key could not be found")
-		return ResultUnknown
+		return sigs.Signature{}, ResultUnknown
 	}
 
 	if err != nil {
 		log.Trace().Err(err).Msg("Hannibal Inbox: Error verifying HTTP Signature")
-		return ResultInvalid
+		return sigs.Signature{}, ResultInvalid
 	}
 
-	// Actor who owns the signature must match the Actor in the Activity. The actor is read as
-	// an ID, which loads nothing: `Actor()` is empty for a bare URL when the activity has no client.
-	if activityActorID := activity.ActorID(); signature.ActorID() != activityActorID {
-		log.Trace().Str("signatureActor", signature.ActorID()).Str("activityActor", activityActorID).Msg("Hannibal Inbox: HTTP Signature Actor does not match Activity Actor")
-		return ResultInvalid
-	}
-
-	log.Trace().Msg("Hannibal Inbox: HTTP Signature Verified")
-	return ResultValid
+	return signature, ResultValid
 }
 
 // defaultKeyFinder looks up the public key of the activity's actor. It loads the actor with
