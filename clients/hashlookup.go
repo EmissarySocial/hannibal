@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/benpate/derp"
@@ -39,21 +40,36 @@ func (client HashLookup) Load(url string, options ...any) (streams.Document, err
 	result, err := client.innerClient.Load(baseURL, options...)
 
 	if err != nil {
-		return result, err
+		return result, derp.Wrap(err, location, "Loading base document", baseURL)
 	}
 
-	// Search all properties at the top level of the document (not recursive)
-	// and scan through arrays (if present) looking for an ID that matches the original URL (base + hash)
-	for _, key := range result.MapKeys() {
-		for property := result.Get(key); property.NotNil(); property = property.Tail() {
+	// A document whose own id is the full URL is the answer, whole
+	if result.IsMap() && (result.ID() == url) {
+		return result, nil
+	}
+
+	// Search the top-level properties (not recursive), and the lists they hold, in sorted
+	// order so that every lookup of one document gives the same answer
+	keys := result.MapKeys()
+	slices.Sort(keys)
+
+	for _, key := range keys {
+		for property := range result.Get(key).Range() {
+
+			// RULE: Only an object. A string that equals the URL is a reference to the
+			// thing being looked for, not the thing itself.
+			if !property.IsMap() {
+				continue
+			}
+
 			if property.ID() == url {
 				return property, nil
 			}
 		}
 	}
 
-	// Not found.
-	return streams.NilDocument(), derp.NotFound(location, "Hash value not found in document", baseURL, hash, result.Value())
+	// These aren't the droids you're looking for
+	return streams.NilDocument(), derp.NotFound(location, "Hash value not found in document", baseURL, hash)
 }
 
 // Save stores the Document in the underlying cache.

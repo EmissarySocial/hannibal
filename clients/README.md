@@ -11,6 +11,10 @@ attachments, tags) are not published at their own URL but are embedded inside a 
 identified by a fragment. `HashLookup` loads the base document, then searches its top-level properties
 for an object whose `id` matches the full URL.
 
+The answer is always one object. A base document whose own `id` is the full URL is returned whole. A
+string equal to the URL is a reference to the object, so it is skipped, and a match inside a list is
+returned without the items around it. A fragment that no object carries is a Not Found error.
+
 ```go
 // Wrap any inner client with HashLookup
 client := clients.NewHashLookup(myInnerClient)
