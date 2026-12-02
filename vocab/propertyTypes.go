@@ -40,9 +40,9 @@ const PropertyAudience = "audience"
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-bcc
 const PropertyBCC = "bcc"
 
-// PropertyBlurHash is the "blurHash" property.
+// PropertyBlurHash is the "blurhash" property, as Mastodon and Pixelfed write it.
 // https://docs.joinmastodon.org/spec/activitypub/#blurhash
-const PropertyBlurHash = "blurHash"
+const PropertyBlurHash = "blurhash"
 
 // PropertyBTo is the "bto" property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-bto

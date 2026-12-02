@@ -3,9 +3,11 @@ package streams
 import (
 	"testing"
 
+	"github.com/benpate/hannibal/corpus"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDocument_ID confirms ID prefers "id", falls back to "@id", and returns an
@@ -143,4 +145,50 @@ func TestDocument_URL_Links(t *testing.T) {
 	assert.Equal(t, "https://example.com/a", url("https://example.com/a"))
 	assert.Empty(t, url([]any{}))
 	assert.Empty(t, NewDocument(map[string]any{}).URL())
+}
+
+// TestDocument_Types_Sanitized confirms that Types removes HTML from each type, as Type does
+func TestDocument_Types_Sanitized(t *testing.T) {
+
+	doc := NewDocument(map[string]any{
+		vocab.PropertyType: []any{"<script>alert(1)</script>Note", "Article", "<b>Page</b>"},
+	})
+
+	assert.Equal(t, "Note", doc.Type())
+	assert.Equal(t, sliceof.String{"Note", "Article", "Page"}, doc.Types())
+
+	// The JSON-LD spelling is read the same way
+	doc = NewDocument(map[string]any{vocab.PropertyType_Alternate: "<i>Note</i>"})
+
+	assert.Equal(t, "Note", doc.Type())
+	assert.Equal(t, sliceof.String{"Note"}, doc.Types())
+
+	// A document with no type keeps its answer
+	assert.Equal(t, sliceof.String{vocab.Unknown}, NewDocument(map[string]any{}).Types())
+}
+
+// TestPropertyBlurHash_Corpus confirms that vocab.PropertyBlurHash is the name Mastodon writes,
+// by reading an attachment from the corpus
+func TestPropertyBlurHash_Corpus(t *testing.T) {
+
+	examples, err := corpus.Fediverse(corpus.World{Actor: "https://example.com/users/alice", Followers: "https://example.com/users/alice/followers"})
+	require.NoError(t, err)
+
+	for _, example := range examples {
+
+		if example.Name != "mastodon-create-note-media" {
+			continue
+		}
+
+		value, err := example.Document()
+		require.NoError(t, err)
+
+		attachment := NewDocument(value).Object().Attachment().Head()
+
+		require.Equal(t, "image/jpeg", attachment.MediaType())
+		require.Equal(t, "UBL_:rOpGG-oBUNG,qRj2so|=eE1w^n4S5NH", attachment.Get(vocab.PropertyBlurHash).UnsafeString())
+		return
+	}
+
+	require.Fail(t, "The corpus has no mastodon-create-note-media example")
 }

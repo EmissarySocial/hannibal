@@ -22,41 +22,7 @@ func DocumentCategory(documentType string) string {
 
 // IsActivity returns TRUE if the provided document type is an ActivityStreams Activity type.
 func IsActivity(documentType string) bool {
-
-	switch documentType {
-
-	case vocab.ActivityTypeAccept,
-		vocab.ActivityTypeAdd,
-		vocab.ActivityTypeAnnounce,
-		vocab.ActivityTypeArrive,
-		vocab.ActivityTypeBlock,
-		vocab.ActivityTypeCreate,
-		vocab.ActivityTypeDelete,
-		vocab.ActivityTypeDislike,
-		vocab.ActivityTypeFlag,
-		vocab.ActivityTypeFollow,
-		vocab.ActivityTypeIgnore,
-		vocab.ActivityTypeInvite,
-		vocab.ActivityTypeJoin,
-		vocab.ActivityTypeLeave,
-		vocab.ActivityTypeLike,
-		vocab.ActivityTypeListen,
-		vocab.ActivityTypeMove,
-		vocab.ActivityTypeOffer,
-		vocab.ActivityTypeQuestion,
-		vocab.ActivityTypeReject,
-		vocab.ActivityTypeRead,
-		vocab.ActivityTypeRemove,
-		vocab.ActivityTypeTentativeReject,
-		vocab.ActivityTypeTentativeAccept,
-		vocab.ActivityTypeTravel,
-		vocab.ActivityTypeUndo,
-		vocab.ActivityTypeUpdate,
-		vocab.ActivityTypeView:
-		return true
-	}
-
-	return false
+	return vocab.ValidateActivityType(documentType) != vocab.Unknown
 }
 
 // IsActor returns TRUE if the provided document type is an ActivityStreams Actor type.
