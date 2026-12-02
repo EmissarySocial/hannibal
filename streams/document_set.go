@@ -8,7 +8,7 @@ import (
 
 // SetProperty sets an individual property within this document.
 func (document *Document) SetProperty(property string, value any) {
-	document.value = document.getValue().Set(property, value)
+	document.value = document.getValue().Set(property, unwrap(value))
 }
 
 // RemoveProperty removes a property from the document. On a list, it removes the property
@@ -21,9 +21,15 @@ func (document *Document) RemoveProperty(name string) {
 	}
 }
 
-// SetString sets a string property on the document. On a list, it sets the property of the
-// first item and keeps the others.
+// SetString sets a string property on the document, and returns TRUE if it wrote a value. On a
+// list, it sets the property of the first item. With no values, it removes the property.
 func (document *Document) SetString(name string, value ...string) bool {
+
+	// RULE: A property with no values is left out, and is never written as null
+	if len(value) == 0 {
+		document.RemoveProperty(name)
+		return false
+	}
 
 	if len(value) == 1 {
 		document.value = document.getValue().Set(name, value[0])
@@ -36,6 +42,8 @@ func (document *Document) SetString(name string, value ...string) bool {
 
 // Append appends a value to a property on the document
 func (document *Document) Append(name string, value any) bool {
+
+	value = unwrap(value)
 
 	// RULE: If the value is empty, then NOOP
 	if value == "" {
