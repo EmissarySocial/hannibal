@@ -5,9 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
@@ -351,6 +354,67 @@ func TestSign_Errors(t *testing.T) {
 	}
 }
 
+// TestSign_UnsafeIntegers confirms that Sign refuses an integer that JCS would round, wherever
+// it sits, because Mastodon hashes its exact digits and would refuse the proof
+func TestSign_UnsafeIntegers(t *testing.T) {
+
+	privateKey := testPrivateKey(t)
+	publicKey, _ := privateKey.Public().(ed25519.PublicKey)
+
+	refused := map[string]any{
+		"JustPast":       int64(9007199254740993),
+		"JustPastBelow":  int64(-9007199254740993),
+		"NineteenDigits": int64(1234567890123456789),
+		"MaxInt64":       int64(9223372036854775807),
+		"MinInt64":       int64(-9223372036854775808),
+		"MaxUint64":      uint64(18446744073709551615),
+		"AsWritten":      json.Number("12345678901234567890"),
+		"PastEveryFloat": json.Number("1" + strings.Repeat("0", 400)),
+		"InsideAnObject": map[string]any{"a": map[string]any{"b": int64(9007199254740993)}},
+		"InsideAList":    []any{1, []any{2, int64(9007199254740993)}},
+	}
+
+	for name, value := range refused {
+		t.Run("Refused/"+name, func(t *testing.T) {
+			signed, err := Sign(mapof.Any{vocab.PropertyType: "Create", "value": value}, vectorKeyID, privateKey, time.Now())
+			require.True(t, derp.IsInternalServerError(err))
+			require.Nil(t, signed)
+		})
+	}
+
+	accepted := map[string]any{
+		"Largest":          int64(9007199254740991),
+		"Smallest":         int64(-9007199254740991),
+		"TwoToThe53":       int64(9007199254740992),
+		"TwoToThe60":       int64(1152921504606847000),
+		"FloatOfSixtyBits": float64(1 << 60),
+		"Zero":             0,
+		"NegativeZero":     json.Number("-0"),
+		"LargeFloat":       1.5e300,
+		"FloatPastTheEdge": 9007199254740993.0,
+		"WrittenAsAFloat":  json.Number("12345678901234567890.0"),
+		"WrittenWithAnE":   json.Number("1E30"),
+		"AsAString":        "12345678901234567890",
+		"InAnOldProofOnly": "see below",
+	}
+
+	for name, value := range accepted {
+		t.Run("Accepted/"+name, func(t *testing.T) {
+
+			document := mapof.Any{vocab.PropertyType: "Create", "value": value}
+
+			// An old proof is dropped before anything is checked, so its numbers do not count
+			if name == "InAnOldProofOnly" {
+				document[vocab.PropertyProof] = map[string]any{"nonce": int64(9007199254740993)}
+			}
+
+			signed, err := Sign(document, vectorKeyID, privateKey, time.Now())
+			require.NoError(t, err)
+			require.True(t, verifyProof(roundTrip(t, signed), publicKey))
+		})
+	}
+}
+
 // TestSign_CreatedIsUTC confirms that the proof's time is written in UTC, whatever zone it arrived in
 func TestSign_CreatedIsUTC(t *testing.T) {
 
@@ -398,5 +462,12 @@ func FuzzSign(f *testing.F) {
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(serialized, &received))
 		require.True(t, verifyProof(received, publicKey))
+
+		// The package's own verifier accepts it too, as Sign returned it and as it is received
+		require.NoError(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey, time.Unix(0, 0)))
+		require.NoError(t, VerifySignature(streams.NewDocument(map[string]any(received)), publicKey, time.Unix(0, 0)))
+
+		// RULE: Nothing Sign accepts holds an integer that another verifier would read differently
+		require.False(t, hasUnsafeInteger(map[string]any(signed)))
 	})
 }

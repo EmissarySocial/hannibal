@@ -42,7 +42,7 @@ func Verify(document streams.Document) (string, error) {
 	}
 
 	// RULE: Check the key's origin before fetching anything, so a forged proof costs no request
-	verificationMethod := text(proof.VerificationMethod())
+	verificationMethod := proof.VerificationMethod().UnsafeStringStrict()
 	signerDocument := signerOf(document)
 
 	if !signerDocument.IsSameOrigin(verificationMethod) {
@@ -142,15 +142,15 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 
 	// RULE: Only the one cryptosuite, used to assert authorship, and not yet expired. Each name is
 	// compared as written, because a sanitized value would let two spellings pass as one.
-	if text(proof.Get(vocab.PropertyType)) != vocab.SecurityTypeDataIntegrityProof {
+	if proof.Get(vocab.PropertyType).UnsafeStringStrict() != vocab.SecurityTypeDataIntegrityProof {
 		return derp.Forbidden(location, "Proof must be a DataIntegrityProof")
 	}
 
-	if text(proof.Cryptosuite()) != CryptosuiteEdDSAJCS2022 {
+	if proof.Cryptosuite().UnsafeStringStrict() != CryptosuiteEdDSAJCS2022 {
 		return derp.Forbidden(location, "Proof must use the eddsa-jcs-2022 cryptosuite")
 	}
 
-	if text(proof.ProofPurpose()) != vocab.PropertyAssertionMethod {
+	if proof.ProofPurpose().UnsafeStringStrict() != vocab.PropertyAssertionMethod {
 		return derp.Forbidden(location, "Proof purpose must be assertionMethod")
 	}
 
@@ -158,7 +158,7 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 		return derp.Forbidden(location, "Proof has expired")
 	}
 
-	signature, err := decodeMultibase(text(proof.ProofValue()))
+	signature, err := decodeMultibase(proof.ProofValue().UnsafeStringStrict())
 
 	if err != nil {
 		return derp.Wrap(err, location, "Decoding proof value")
@@ -276,15 +276,15 @@ func multikey(method streams.Document, actorID string, verificationMethod string
 	}
 
 	// RULE: Only a Multikey that names this actor as its controller
-	if text(method.Get(vocab.PropertyType)) != vocab.SecurityTypeMultikey {
+	if method.Get(vocab.PropertyType).UnsafeStringStrict() != vocab.SecurityTypeMultikey {
 		return nil, derp.Forbidden(location, "Key must be a Multikey", verificationMethod)
 	}
 
-	if text(method.Controller()) != actorID {
+	if method.Controller().UnsafeStringStrict() != actorID {
 		return nil, derp.Forbidden(location, "Key must be controlled by its actor", verificationMethod)
 	}
 
-	publicKey, err := DecodeEd25519PublicKey(text(method.PublicKeyMultibase()))
+	publicKey, err := DecodeEd25519PublicKey(method.PublicKeyMultibase().UnsafeStringStrict())
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Decoding key", verificationMethod)
@@ -306,7 +306,7 @@ func isExpired(expires streams.Document, now time.Time) bool {
 		return true
 	}
 
-	value, err := time.Parse(time.RFC3339, expires.UnsafeString())
+	value, err := time.Parse(time.RFC3339, expires.UnsafeStringStrict())
 
 	if err != nil {
 		return true
@@ -336,15 +336,4 @@ func beginsWith(list []any, prefix []any) bool {
 	}
 
 	return bytes.Equal(expected, actual)
-}
-
-// text returns a value that is a string, exactly as it was written, and an empty string for
-// anything else
-func text(value streams.Document) string {
-
-	if !value.IsString() {
-		return ""
-	}
-
-	return value.UnsafeString()
 }

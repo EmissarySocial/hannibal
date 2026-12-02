@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/benpate/derp"
@@ -43,6 +45,13 @@ func Sign(document mapof.Any, verificationMethod string, privateKey ed25519.Priv
 
 	// A proof the document already carries is replaced, never signed over
 	delete(signed, vocab.PropertyProof)
+
+	// RULE: No integer that JCS would round. Other verifiers hash its exact digits, so the
+	// proof would fail there.
+	if hasUnsafeInteger(map[string]any(signed)) {
+		return nil, derp.Internal(location, "Document holds an integer that JCS cannot write exactly. Send it as a string.")
+	}
+
 	contexts := proofContext(signed[vocab.AtContext])
 	signed[vocab.AtContext] = contexts
 
@@ -82,7 +91,7 @@ func clone(document mapof.Any) (mapof.Any, error) {
 		return nil, derp.Wrap(err, location, "Serializing document")
 	}
 
-	// RULE: UseNumber, because a float64 would round an integer above 2^53
+	// RULE: UseNumber, so that an integer above 2^53 is seen as written, and not already rounded
 	decoder := json.NewDecoder(bytes.NewReader(serialized))
 	decoder.UseNumber()
 
@@ -93,6 +102,33 @@ func clone(document mapof.Any) (mapof.Any, error) {
 	}
 
 	return result, nil
+}
+
+// hasUnsafeInteger returns TRUE if a cloned value holds, at any depth, an integer that a
+// float64 cannot hold exactly
+func hasUnsafeInteger(value any) bool {
+
+	switch typed := value.(type) {
+
+	case map[string]any:
+		for _, item := range typed {
+			if hasUnsafeInteger(item) {
+				return true
+			}
+		}
+
+	case []any:
+		for _, item := range typed {
+			if hasUnsafeInteger(item) {
+				return true
+			}
+		}
+
+	case json.Number:
+		return isUnsafeInteger(typed.String())
+	}
+
+	return false
 }
 
 // proofContext returns a document's @context as a list that begins with the ActivityStreams and
@@ -119,6 +155,35 @@ func proofContext(context any) []any {
 	}
 
 	return result
+}
+
+// isUnsafeInteger returns TRUE if a JSON number is written as an integer whose digits JCS
+// would change, which is every integer that a float64 cannot hold exactly
+func isUnsafeInteger(number string) bool {
+
+	// A number with a fraction or an exponent is a float to every reader, and rounds the same way
+	if strings.ContainsAny(number, ".eE") {
+		return false
+	}
+
+	value, err := strconv.ParseFloat(number, 64)
+
+	if err != nil {
+		return true
+	}
+
+	// Zero is written as `0`, whatever its sign
+	if value == 0 {
+		return false
+	}
+
+	canonical, err := jcs.NumberToJSON(value)
+
+	if err != nil {
+		return true
+	}
+
+	return canonical != number
 }
 
 // hashData returns the SHA-256 hash of the canonical options, followed by that of the canonical document

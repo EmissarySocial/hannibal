@@ -352,6 +352,17 @@ func (document Document) UnsafeString() string {
 	return convert.String(document.getValue().Head().Raw())
 }
 
+// UnsafeStringStrict returns the value exactly as the other server wrote it, and only when it
+// is a string. A list, a number, an object, and nil all read as empty. Never display it.
+func (document Document) UnsafeStringStrict() string {
+
+	if !document.IsString() {
+		return ""
+	}
+
+	return document.UnsafeString()
+}
+
 // Time returns the current object as a time value
 func (document Document) Time() time.Time {
 
