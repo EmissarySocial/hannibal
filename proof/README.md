@@ -50,7 +50,7 @@ signerID, err := proof.Verify(document)
 3. **The proof's `verificationMethod` is on that actor's origin.** A key on any other origin is refused before anything is fetched.
 4. **The actor document, loaded by that ID, lists the key under `assertionMethod`.** An actor that the document embeds is never read. The key is either embedded there, or listed by URL and loaded.
 5. **The key is a `Multikey` whose `controller` is the actor,** and a loaded key carries the `id` that was asked for.
-6. **The proof is an `eddsa-jcs-2022` `DataIntegrityProof`** with the purpose `assertionMethod`, and its `expires` time, if it has one, has not passed. Each of those names is compared exactly as it was written.
+6. **The proof is an `eddsa-jcs-2022` `DataIntegrityProof`** with the purpose `assertionMethod`, and its `expires` time, if it has one, has not passed. An `expires` that is present and is not an RFC 3339 time is refused, including `null`, `0`, and an empty string. Each of those names is compared exactly as it was written.
 7. **The proof's `@context` begins the document's**, and the signature verifies over the document with the proof's `@context` in its place.
 
 One proof normally costs two requests at most: the actor, and the key when the actor lists it by URL. A server that answers with a bare URL where an object belongs is asked for that URL again when its properties are read, so a hostile answer can raise the count to six. Every one of those requests goes to the actor's own origin.
@@ -58,7 +58,7 @@ One proof normally costs two requests at most: the actor, and the key when the a
 `Verify` answers with one of three kinds of error, so a caller can tell them apart:
 
 - **A 422 (`derp.IsValidationError`)** is a document that cannot be judged at all: it is not one object, it names no single actor, its `actor` and `attributedTo` disagree, its actor is not an address that can be loaded, or it does not carry exactly one proof.
-- **A 403 (`derp.IsForbidden`)** is a proof that was judged and refused: the wrong key, the wrong origin, the wrong cryptosuite, an expired proof, or a signature that does not match.
+- **A 403 (`derp.IsForbidden`)** is a proof that was judged and refused: the wrong key, the wrong origin, the wrong cryptosuite, an expired proof, a document that cannot be canonicalized, or a signature that does not match.
 - **Any other code** is the client's own, from a load that failed. Retry an unreachable actor, and drop the other two.
 
 The client receives URLs that the sender chose, so it must refuse unsafe addresses, as an HTTP-signature key lookup does. A Document with no client loads nothing, and verifies nothing.

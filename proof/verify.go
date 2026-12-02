@@ -153,7 +153,7 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 		return derp.Forbidden(location, "Proof purpose must be assertionMethod")
 	}
 
-	if isExpired(proof.Expires(), now) {
+	if isExpired(proof, now) {
 		return derp.Forbidden(location, "Proof has expired")
 	}
 
@@ -187,7 +187,7 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 	hash, err := hashData(configuration.Map(), unsecured.Map())
 
 	if err != nil {
-		return derp.Wrap(err, location, "Hashing document")
+		return derp.Wrap(err, location, "Hashing document", derp.WithForbidden())
 	}
 
 	if !ed25519.Verify(publicKey, hash, signature) {
@@ -312,14 +312,18 @@ func multikey(method streams.Document, actorID string, verificationMethod string
 }
 
 // isExpired returns TRUE if a proof's `expires` value has passed, or is not an RFC 3339 time.
-// A proof with no such value never expires.
-func isExpired(expires streams.Document, now time.Time) bool {
+// A proof with no `expires` property never expires.
+func isExpired(proof streams.Document, now time.Time) bool {
 
-	if expires.IsNil() {
+	// The map is read because no accessor tells an empty `expires`, such as `0`, `""`, or
+	// `null`, from a missing one.
+	if _, exists := proof.Map()[vocab.PropertyExpires]; !exists {
 		return false
 	}
 
 	// RULE: Only a written time. Document.Time would read a bare number as a Unix time.
+	expires := proof.Expires()
+
 	if !expires.IsString() {
 		return true
 	}

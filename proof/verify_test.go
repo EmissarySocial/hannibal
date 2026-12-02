@@ -1043,6 +1043,68 @@ func TestVerifySignature_Expires(t *testing.T) {
 	require.NoError(t, VerifySignature(unlimited, publicKey, expires.AddDate(100, 0, 0)))
 }
 
+// TestVerifySignature_ExpiresMustBeATime confirms that a proof whose `expires` is present, and is
+// anything but an RFC 3339 time, is refused, although its signature is genuine
+func TestVerifySignature_ExpiresMustBeATime(t *testing.T) {
+
+	publicKey, _ := testPrivateKey(t).Public().(ed25519.PublicKey)
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+	// signedWith returns the test document with a genuine proof that carries this `expires`
+	signedWith := func(t *testing.T, expires any) streams.Document {
+		t.Helper()
+		options := testOptions()
+		options[vocab.PropertyExpires] = expires
+		return streams.NewDocument(map[string]any(signWith(t, parseDocument(t, testDocument), options, testPrivateKey(t))))
+	}
+
+	refused := map[string]any{
+		"zero":           0,
+		"one":            1,
+		"false":          false,
+		"true":           true,
+		"empty string":   "",
+		"not a time":     "garbage",
+		"date only":      "2099-01-01",
+		"empty list":     []any{},
+		"empty object":   map[string]any{},
+		"null":           nil,
+		"list of a time": []any{"2099-01-01T00:00:00Z"},
+		"time in object": map[string]any{vocab.PropertyID: "2099-01-01T00:00:00Z"},
+	}
+
+	for name, expires := range refused {
+		t.Run(name, func(t *testing.T) {
+			signed := signedWith(t, expires)
+			require.True(t, independentlyVerifies(t, signed, publicKey), "the test must refuse a genuine signature")
+
+			err := VerifySignature(signed, publicKey, now)
+			require.True(t, derp.IsForbidden(err), "expected a 403, and received: %v", err)
+		})
+	}
+
+	// A time that has not passed is accepted, and so is a proof with no `expires` at all
+	require.NoError(t, VerifySignature(signedWith(t, "2099-01-01T00:00:00Z"), publicKey, now))
+
+	signed := signWith(t, parseDocument(t, testDocument), testOptions(), testPrivateKey(t))
+	require.NoError(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey, now))
+}
+
+// TestVerifySignature_UnhashableDocument confirms that a document which cannot be canonicalized
+// is a refusal, which a caller does not retry
+func TestVerifySignature_UnhashableDocument(t *testing.T) {
+
+	publicKey, _ := testPrivateKey(t).Public().(ed25519.PublicKey)
+
+	signed := testSigned(t)
+	signed["tooLarge"] = json.Number("1e400")
+
+	err := VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey, vectorTime(t))
+	require.Error(t, err)
+	require.Equal(t, 403, derp.ErrorCode(err))
+	require.True(t, derp.IsForbidden(err))
+}
+
 // TestFindEd25519PublicKey_Origin confirms that a key on any origin but the actor's is refused,
 // even when the actor lists it and controls it, and that nothing is loaded to find that out
 func TestFindEd25519PublicKey_Origin(t *testing.T) {
