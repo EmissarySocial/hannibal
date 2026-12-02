@@ -5,6 +5,7 @@ import (
 
 	"github.com/benpate/hannibal/corpus"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -191,4 +192,103 @@ func TestPropertyBlurHash_Corpus(t *testing.T) {
 	}
 
 	require.Fail(t, "The corpus has no mastodon-create-note-media example")
+}
+
+// TestDocument_IsType confirms that IsType finds a type anywhere in the list, under either
+// spelling of the property, and that NotType is its opposite
+func TestDocument_IsType(t *testing.T) {
+
+	tests := []struct {
+		name     string
+		value    any
+		typeName string
+		expected bool
+	}{
+		{name: "single type", value: map[string]any{"type": "Collection"}, typeName: "Collection", expected: true},
+		{name: "another type", value: map[string]any{"type": "Collection"}, typeName: "Note", expected: false},
+		{name: "first of a list", value: map[string]any{"type": []any{"Collection", "Note"}}, typeName: "Collection", expected: true},
+		{name: "last of a list", value: map[string]any{"type": []any{"Note", "Collection"}}, typeName: "Collection", expected: true},
+		{name: "absent from a list", value: map[string]any{"type": []any{"Note", "Article"}}, typeName: "Collection", expected: false},
+		{name: "JSON-LD spelling", value: map[string]any{"@type": "Collection"}, typeName: "Collection", expected: true},
+		{name: "case is significant", value: map[string]any{"type": "collection"}, typeName: "Collection", expected: false},
+		{name: "part of a name", value: map[string]any{"type": "CollectionPage"}, typeName: "Collection", expected: false},
+		{name: "HTML is removed first", value: map[string]any{"type": "<b>Collection</b>"}, typeName: "Collection", expected: true},
+		{name: "no type", value: map[string]any{"id": "https://example.com/1"}, typeName: "Collection", expected: false},
+		{name: "no type is Unknown", value: map[string]any{"id": "https://example.com/1"}, typeName: vocab.Unknown, expected: true},
+		{name: "empty list", value: map[string]any{"type": []any{}}, typeName: "Collection", expected: false},
+		{name: "nil document", value: nil, typeName: "Collection", expected: false},
+		{name: "bare URL with no client", value: "https://example.com/1", typeName: "Collection", expected: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			document := NewDocument(test.value)
+			require.Equal(t, test.expected, document.IsType(test.typeName))
+			require.Equal(t, !test.expected, document.NotType(test.typeName))
+		})
+	}
+}
+
+// TestCollection_UnmarshalMap_Type confirms which types a Collection accepts
+func TestCollection_UnmarshalMap_Type(t *testing.T) {
+
+	accepted := []any{"Collection", []any{"Collection"}, []any{"Note", "Collection"}}
+
+	for _, value := range accepted {
+		var collection Collection
+		require.NoError(t, collection.UnmarshalMap(mapof.Any{"type": value, "id": "https://example.com/c"}), value)
+		require.Equal(t, vocab.CoreTypeCollection, collection.Type)
+		require.Equal(t, "https://example.com/c", collection.ID)
+	}
+
+	refused := []any{"OrderedCollection", "CollectionPage", "", nil, []any{}, []any{"Note"}}
+
+	for _, value := range refused {
+		var collection Collection
+		require.Error(t, collection.UnmarshalMap(mapof.Any{"type": value}), value)
+	}
+
+	// The JSON-LD spelling is read too, and a missing type is refused
+	var collection Collection
+	require.NoError(t, collection.UnmarshalMap(mapof.Any{"@type": "Collection"}))
+	require.Error(t, collection.UnmarshalMap(mapof.Any{"id": "https://example.com/c"}))
+}
+
+// TestCollections_UnmarshalMap_Type confirms that each collection type accepts its own type
+// anywhere in the list, under either spelling, and refuses every other type
+func TestCollections_UnmarshalMap_Type(t *testing.T) {
+
+	tests := []struct {
+		typeName  string
+		unmarshal func(mapof.Any) error
+	}{
+		{vocab.CoreTypeCollection, func(data mapof.Any) error { return new(Collection).UnmarshalMap(data) }},
+		{vocab.CoreTypeCollectionPage, func(data mapof.Any) error { return new(CollectionPage).UnmarshalMap(data) }},
+		{vocab.CoreTypeOrderedCollection, func(data mapof.Any) error { return new(OrderedCollection).UnmarshalMap(data) }},
+		{vocab.CoreTypeOrderedCollectionPage, func(data mapof.Any) error { return new(OrderedCollectionPage).UnmarshalMap(data) }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.typeName, func(t *testing.T) {
+
+			// Accepted: the type alone, in a list, after another type, and as "@type"
+			require.NoError(t, test.unmarshal(mapof.Any{"type": test.typeName}))
+			require.NoError(t, test.unmarshal(mapof.Any{"type": []any{test.typeName}}))
+			require.NoError(t, test.unmarshal(mapof.Any{"type": []any{"Note", test.typeName}}))
+			require.NoError(t, test.unmarshal(mapof.Any{"@type": test.typeName}))
+
+			// Refused: another type, no type, and an empty list
+			require.Error(t, test.unmarshal(mapof.Any{"type": "Note"}))
+			require.Error(t, test.unmarshal(mapof.Any{"type": test.typeName + "X"}))
+			require.Error(t, test.unmarshal(mapof.Any{"type": []any{}}))
+			require.Error(t, test.unmarshal(mapof.Any{"id": "https://example.com/c"}))
+
+			// Each of the other three collection types is refused
+			for _, other := range tests {
+				if other.typeName != test.typeName {
+					require.Error(t, test.unmarshal(mapof.Any{"type": other.typeName}), other.typeName)
+				}
+			}
+		})
+	}
 }

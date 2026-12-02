@@ -51,7 +51,10 @@ func (entry ContextEntry) MarshalJSON() ([]byte, error) {
 
 	// Otherwise, use the long-form syntax as a JSON object
 	result := make(map[string]any)
-	result["@vocab"] = entry.Vocabulary
+
+	if entry.Vocabulary != "" {
+		result["@vocab"] = entry.Vocabulary
+	}
 
 	if entry.IsLanguageDefined() {
 		result["@language"] = entry.Language

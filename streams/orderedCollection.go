@@ -51,17 +51,21 @@ func (c *OrderedCollection) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.OrderedCollection.UnmarshalMap"
 
-	if dataType := data.GetString("type"); dataType != vocab.CoreTypeOrderedCollection {
-		return derp.Internal(location, "Invalid type", dataType)
+	// Parse the data into a document.
+	document := NewDocument(data)
+
+	// RULE: The document must be an OrderedCollection
+	if document.NotType(vocab.CoreTypeOrderedCollection) {
+		return derp.Internal(location, "Invalid type", document.Types())
 	}
 
 	c.Type = vocab.CoreTypeOrderedCollection
-	c.ID = data.GetString("id")
-	c.Summary = data.GetString("summary")
-	c.TotalItems = data.GetInt("totalItems")
-	c.Current = data.GetString("current")
-	c.First = data.GetString("first")
-	c.Last = data.GetString("last")
+	c.ID = document.ID()
+	c.Summary = document.Summary()
+	c.TotalItems = document.TotalItems()
+	c.Current = document.Current().ID()
+	c.First = document.First().ID()
+	c.Last = document.Last().ID()
 
 	// An ordered collection lists its members in `orderedItems`. Some servers write `items`,
 	// which is read only when the correct property is missing.

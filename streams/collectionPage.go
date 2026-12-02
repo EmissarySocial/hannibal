@@ -57,20 +57,24 @@ func (c *CollectionPage) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.CollectionPage.UnmarshalMap"
 
-	if dataType := data.GetString("type"); dataType != vocab.CoreTypeCollectionPage {
-		return derp.Internal(location, "Invalid type", dataType)
+	// Parse the data into a document.
+	document := NewDocument(data)
+
+	// RULE: The document must be a CollectionPage
+	if document.NotType(vocab.CoreTypeCollectionPage) {
+		return derp.Internal(location, "Invalid type", document.Types())
 	}
 
 	c.Type = vocab.CoreTypeCollectionPage
-	c.ID = data.GetString("id")
-	c.Summary = data.GetString("summary")
-	c.TotalItems = data.GetInt("totalItems")
-	c.Current = data.GetString("current")
-	c.First = data.GetString("first")
-	c.Last = data.GetString("last")
-	c.PartOf = data.GetString("partOf")
-	c.Prev = data.GetString("prev")
-	c.Next = data.GetString("next")
+	c.ID = document.ID()
+	c.Summary = document.Summary()
+	c.TotalItems = document.TotalItems()
+	c.Current = document.Current().ID()
+	c.First = document.First().ID()
+	c.Last = document.Last().ID()
+	c.PartOf = document.PartOf().ID()
+	c.Prev = document.Prev().ID()
+	c.Next = document.Next().ID()
 
 	if dataItems, ok := data["items"]; ok {
 		if items, ok := UnmarshalItems(dataItems); ok {

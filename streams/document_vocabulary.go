@@ -436,6 +436,20 @@ func (document Document) Types() sliceof.String {
 	return []string{vocab.Unknown}
 }
 
+// IsType returns a TRUE if the named type is present in the list of
+// types for this document.
+// https://www.w3.org/TR/activitystreams-vocabulary/#dfn-type
+func (document Document) IsType(name string) bool {
+	return document.Types().Contains(name)
+}
+
+// NotType returns TRUE if the named type is NOT present in the list of
+// types for this document.
+// https://www.w3.org/TR/activitystreams-vocabulary/#dfn-type
+func (document Document) NotType(name string) bool {
+	return !document.IsType(name)
+}
+
 // plainTexts returns each item of a document as String would return it
 func plainTexts(document Document) sliceof.String {
 

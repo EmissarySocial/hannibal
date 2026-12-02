@@ -54,17 +54,22 @@ func (c *Collection) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.Collection.UnmarshalMap"
 
-	if dataType := data.GetString("type"); dataType != vocab.CoreTypeCollection {
-		return derp.Internal(location, "Invalid type", dataType)
+	// Parse the value into an ActivityStreams document
+	document := NewDocument(data)
+
+	// RULE: the document MUST be a Collection
+	if document.NotType(vocab.CoreTypeCollection) {
+		return derp.Internal(location, "Invalid type", document.Types())
 	}
 
+	// Populate the result
 	c.Type = vocab.CoreTypeCollection
-	c.ID = data.GetString("id")
-	c.Summary = data.GetString("summary")
-	c.TotalItems = data.GetInt("totalItems")
-	c.Current = data.GetString("current")
-	c.First = data.GetString("first")
-	c.Last = data.GetString("last")
+	c.ID = document.ID()
+	c.Summary = document.Summary()
+	c.TotalItems = document.TotalItems()
+	c.Current = document.Current().ID()
+	c.First = document.First().ID()
+	c.Last = document.Last().ID()
 
 	if dataItems, ok := data["items"]; ok {
 		if items, ok := UnmarshalItems(dataItems); ok {

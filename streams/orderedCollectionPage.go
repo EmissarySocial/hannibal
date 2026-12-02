@@ -56,21 +56,25 @@ func (c *OrderedCollectionPage) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.OrderedCollectionPage.UnmarshalMap"
 
-	if dataType := data.GetString("type"); dataType != vocab.CoreTypeOrderedCollectionPage {
-		return derp.Internal(location, "Invalid type", dataType)
+	// Parse the data into a document.
+	document := NewDocument(data)
+
+	// RULE: The document must be an OrderedCollectionPage
+	if document.NotType(vocab.CoreTypeOrderedCollectionPage) {
+		return derp.Internal(location, "Invalid type", document.Types())
 	}
 
 	c.Type = vocab.CoreTypeOrderedCollectionPage
-	c.ID = data.GetString("id")
-	c.Summary = data.GetString("summary")
-	c.TotalItems = data.GetInt("totalItems")
-	c.Current = data.GetString("current")
-	c.First = data.GetString("first")
-	c.Last = data.GetString("last")
-	c.StartIndex = data.GetInt("startIndex")
-	c.PartOf = data.GetString("partOf")
-	c.Prev = data.GetString("prev")
-	c.Next = data.GetString("next")
+	c.ID = document.ID()
+	c.Summary = document.Summary()
+	c.TotalItems = document.TotalItems()
+	c.Current = document.Current().ID()
+	c.First = document.First().ID()
+	c.Last = document.Last().ID()
+	c.StartIndex = document.StartIndex()
+	c.PartOf = document.PartOf().ID()
+	c.Prev = document.Prev().ID()
+	c.Next = document.Next().ID()
 
 	// An ordered collection lists its members in `orderedItems`. Some servers write `items`,
 	// which is read only when the correct property is missing.
