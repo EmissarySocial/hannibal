@@ -61,18 +61,16 @@ func keyFinder() sigs.PublicKeyFinder {
 
 	const location = "main.keyFinder"
 
-	return func(keyID string) (string, error) {
+	return func(keyID string) (sigs.PublicKey, error) {
 
 		hashClient := clients.NewHashLookup(streams.NewDefaultClient())
 
 		document, err := hashClient.Load(keyID)
 
 		if err != nil {
-			return "", derp.Wrap(err, location, "Error retrieving Actor from ActivityPub document", keyID)
+			return sigs.PublicKey{}, derp.Wrap(err, location, "Error retrieving Actor from ActivityPub document", keyID)
 		}
 
-		publicKeyPEM := document.PublicKeyPEM()
-
-		return publicKeyPEM, nil
+		return sigs.PublicKey{PEM: document.PublicKeyPEM()}, nil
 	}
 }

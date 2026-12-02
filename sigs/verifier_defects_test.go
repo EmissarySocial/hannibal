@@ -21,8 +21,8 @@ func defectKey(t *testing.T) (*rsa.PrivateKey, PublicKeyFinder) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	return privateKey, func(string) (string, error) {
-		return EncodePublicPEM(privateKey), nil
+	return privateKey, func(string) (PublicKey, error) {
+		return PublicKey{PEM: EncodePublicPEM(privateKey)}, nil
 	}
 }
 

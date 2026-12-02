@@ -94,11 +94,3 @@ func WithHostname(hostname string) VerifierOption {
 		verifier.Hostname = hostname
 	}
 }
-
-// WithKeyOwner names the actor behind a key whose ID has no fragment, such as GoToSocial's
-// `/users/name/main-key`. The owner must be on the key's own origin, or it is ignored.
-func WithKeyOwner(keyOwner KeyOwnerFinder) VerifierOption {
-	return func(verifier *Verifier) {
-		verifier.KeyOwner = keyOwner
-	}
-}

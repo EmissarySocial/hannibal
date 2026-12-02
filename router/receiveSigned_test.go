@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/validator"
 	"github.com/benpate/hannibal/vocab"
@@ -96,8 +97,8 @@ func TestReceiveSigned_Refuses(t *testing.T) {
 	t.Run("KeyCannotBeFound", func(t *testing.T) {
 		request, _ := signedActivity(t, relayActorID, forwardedCreate)
 
-		missing := func(string) (string, error) {
-			return "", derp.NotFound("test", "Key not found")
+		missing := func(string) (sigs.PublicKey, error) {
+			return sigs.PublicKey{}, derp.NotFound("test", "Key not found")
 		}
 
 		refused(t, request, WithPublicKeyFinder(missing))
@@ -153,7 +154,7 @@ func TestReceiveSigned_ValidatorsAroundTheSignature(t *testing.T) {
 		request, keyFinder := signedActivity(t, relayActorID, forwardedCreate)
 		lookups := 0
 
-		countingFinder := func(keyID string) (string, error) {
+		countingFinder := func(keyID string) (sigs.PublicKey, error) {
 			lookups++
 			return keyFinder(keyID)
 		}

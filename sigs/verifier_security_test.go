@@ -54,7 +54,7 @@ func TestVerify_RoundTrip_ECDSA(t *testing.T) {
 			require.Nil(t, err)
 
 			publicPEM := encodeECDSAPublicPEM(t, &privateKey.PublicKey)
-			keyFinder := func(_ string) (string, error) { return publicPEM, nil }
+			keyFinder := func(_ string) (PublicKey, error) { return PublicKey{PEM: publicPEM}, nil }
 
 			request := newSignedRequest(t, `{"hello":"ecdsa"}`, "ecdsa-key", privateKey,
 				SignerSignatureHash(hash), SignerBodyDigest(hash))
@@ -235,8 +235,8 @@ func TestVerify_Reject_KeyFinderError(t *testing.T) {
 
 	request := newSignedRequest(t, `{"hello":"world"}`, "rsa-key", privateKey)
 
-	failingFinder := func(_ string) (string, error) {
-		return "", errString("key not found")
+	failingFinder := func(_ string) (PublicKey, error) {
+		return PublicKey{}, errString("key not found")
 	}
 
 	_, err = Verify(request, failingFinder)
@@ -252,8 +252,8 @@ func TestVerify_Reject_BadPEMFromKeyFinder(t *testing.T) {
 
 	request := newSignedRequest(t, `{"hello":"world"}`, "rsa-key", privateKey)
 
-	badFinder := func(_ string) (string, error) {
-		return "this is not a PEM", nil
+	badFinder := func(_ string) (PublicKey, error) {
+		return PublicKey{PEM: "this is not a PEM"}, nil
 	}
 
 	_, err = Verify(request, badFinder)
@@ -279,7 +279,7 @@ func TestVerify_Reject_NoSignatureHeader(t *testing.T) {
 // panicking, for both the package function and the method.
 func TestVerify_Reject_NilRequest(t *testing.T) {
 
-	keyFinder := func(_ string) (string, error) { return "", nil }
+	keyFinder := func(_ string) (PublicKey, error) { return PublicKey{}, nil }
 
 	_, err := Verify(nil, keyFinder)
 	require.NotNil(t, err)
@@ -345,8 +345,8 @@ func newSignedRequest(t *testing.T, body string, publicKeyID string, privateKey 
 // rsaKeyFinder returns a PublicKeyFinder that always returns the RSA public key
 // belonging to the given private key.
 func rsaKeyFinder(privateKey *rsa.PrivateKey) PublicKeyFinder {
-	return func(_ string) (string, error) {
-		return EncodePublicPEM(privateKey), nil
+	return func(_ string) (PublicKey, error) {
+		return PublicKey{PEM: EncodePublicPEM(privateKey)}, nil
 	}
 }
 

@@ -27,7 +27,6 @@ type Verifier struct {
 	RefreshKey      PublicKeyFinder // If present, this is consulted when a signature fails, to detect a rotated key.  Default is nil.
 	MaxBodySize     int64           // Largest body that the Digest check reads. Default is re.DefaultMaximum.
 	Hostname        string          // If set, the host that requests are signed for. Default is the request's own Host.
-	KeyOwner        KeyOwnerFinder  // If present, this names the actor that owns a key whose ID has no fragment.  Default is nil.
 }
 
 // NewVerifier returns a fully initialized Verifier
@@ -149,7 +148,7 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 	}
 
 	// Retrieve the public key used for this Signature
-	certificate, err := keyFinder(signature.KeyID)
+	publicKey, err := keyFinder(signature.KeyID)
 
 	if err != nil {
 		return signature, derp.Wrap(err, location, "Error retrieving public signing key", signature.KeyID)
@@ -157,15 +156,15 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 
 	log.Trace().
 		Str("loc", location).
-		Str("certificate", certificate).
+		Str("certificate", publicKey.PEM).
 		Interface("signature", signature).
 		Msg("Hannibal sigs: Parsed Signature")
 
 	// Verify the signature against the key we were given
-	err = verifier.verifyWithKey(request, signature, certificate)
+	err = verifier.verifyWithKey(request, signature, publicKey.PEM)
 
 	if err == nil {
-		return verifier.withOwner(signature), nil
+		return withOwner(signature, publicKey), nil
 	}
 
 	// RULE: Without a RefreshKey function, a failed verification is final.
@@ -188,45 +187,39 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 
 	// RULE: An unchanged key means the signature is simply bad.  Repeating the same check against the
 	// same key would only produce the same answer, one crypto operation later.
-	if refreshed == certificate {
+	if refreshed.PEM == publicKey.PEM {
 		return signature, err
 	}
 
 	// The remote HAS rotated.  Verify once more, against the key they are using now.
-	if err := verifier.verifyWithKey(request, signature, refreshed); err != nil {
+	if err := verifier.verifyWithKey(request, signature, refreshed.PEM); err != nil {
 		return signature, derp.Wrap(err, location, "Signature is invalid, including against the refreshed key", signature.KeyID)
 	}
 
-	return verifier.withOwner(signature), nil
+	return withOwner(signature, refreshed), nil
 }
 
-// withOwner returns a verified signature with the owner of its key, when the key's ID does not
-// already name one
-func (verifier *Verifier) withOwner(signature Signature) Signature {
+// withOwner returns a verified signature with the owner of the key that verified it, when the
+// key's ID does not already name one
+func withOwner(signature Signature, publicKey PublicKey) Signature {
 
-	if verifier.KeyOwner == nil {
+	// A key with no confirmed owner keeps its own ID, which matches no actor
+	if publicKey.Owner == "" {
 		return signature
 	}
 
-	// A key ID with a fragment names its actor already
+	// RULE: A key ID with a fragment names its actor already, and no finder can replace it
 	if strings.Contains(signature.KeyID, "#") {
-		return signature
-	}
-
-	// A key whose owner cannot be read keeps its own ID, which matches no actor
-	owner, err := verifier.KeyOwner(signature.KeyID)
-
-	if err != nil {
 		return signature
 	}
 
 	// RULE: Only an owner on the key's own origin, because that server is the only one that
 	// can speak for both
-	if !uri.IsSameOrigin(owner, signature.KeyID) {
+	if !uri.IsSameOrigin(publicKey.Owner, signature.KeyID) {
 		return signature
 	}
 
-	signature.Owner = owner
+	signature.Owner = publicKey.Owner
 	return signature
 }
 

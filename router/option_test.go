@@ -51,7 +51,7 @@ func TestWithPublicKeyFinder(t *testing.T) {
 
 	defaultCount := len(NewReceiveConfig().Validators)
 
-	keyFinder := func(_ string) (string, error) { return "", nil }
+	keyFinder := func(_ string) (sigs.PublicKey, error) { return sigs.PublicKey{}, nil }
 	config := NewReceiveConfig(WithPublicKeyFinder(keyFinder))
 
 	// The chain length is unchanged -- the HTTPSig validator is replaced in place.
@@ -78,8 +78,8 @@ func signedActivity(t testing.TB, actorID string, body string) (*http.Request, s
 	request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", strings.NewReader(body))
 	require.NoError(t, sigs.Sign(request, actorID+"#main-key", privateKey))
 
-	return request, func(string) (string, error) {
-		return sigs.EncodePublicPEM(privateKey), nil
+	return request, func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
 	}
 }
 
@@ -90,8 +90,8 @@ func TestWithPublicKeyFinder_AnyOrder(t *testing.T) {
 	const actorID = "https://example.com/users/alice"
 	body := `{"type":"Follow","actor":"` + actorID + `","object":"https://example.com/users/bob"}`
 
-	failing := func(string) (string, error) {
-		return "", derp.Internal("test", "This finder must be replaced")
+	failing := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Internal("test", "This finder must be replaced")
 	}
 
 	// The custom chain is installed AFTER the key finder is named
@@ -124,8 +124,8 @@ func TestWithMaxBodySize_ReachesTheVerifier(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	keyFinder := func(string) (string, error) {
-		return sigs.EncodePublicPEM(privateKey), nil
+	keyFinder := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
 	}
 
 	// Sign by hand: the signer's own Digest step stops at the default limit

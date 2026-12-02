@@ -81,7 +81,7 @@ if err := signer.Sign(request); err != nil {
 
 ## Verifying Inbound Requests
 
-`Verify` takes a `PublicKeyFinder` — a `func(keyID string) (string, error)` that returns the PEM-encoded public key for a given key ID. This lets you look the key up however you like (from the remote actor's profile, a cache, a database). `Verify` returns the parsed `Signature` along with any error.
+`Verify` takes a `PublicKeyFinder` — a `func(keyID string) (sigs.PublicKey, error)` that returns the PEM-encoded public key for a given key ID, and the actor that owns it. This lets you look the key up however you like (from the remote actor's profile, a cache, a database). `Verify` returns the parsed `Signature` along with any error.
 
 ```go
 // Define an http.Request. Real code would receive this request
@@ -90,8 +90,9 @@ request, _ := http.NewRequest("POST", "https://example.com", nil)
 
 // A PublicKeyFinder returns the PEM-encoded public key for a key ID.
 // Real code would fetch this from the remote user's profile.
-keyFinder := func(keyID string) (string, error) {
-	return lookupPublicKeyPEM(keyID)
+keyFinder := func(keyID string) (sigs.PublicKey, error) {
+	publicKeyPEM, err := lookupPublicKeyPEM(keyID)
+	return sigs.PublicKey{PEM: publicKeyPEM}, err
 }
 
 // Verify the request has a valid signature from that key.
@@ -99,6 +100,14 @@ if _, err := sigs.Verify(request, keyFinder); err != nil {
 	// handle error...
 }
 ```
+
+### Who signed the request
+
+`Signature.ActorID()` names the signer. For a key ID with a fragment, such as Mastodon's `actor#main-key`, it is the key ID without the fragment. A key ID with no fragment, such as GoToSocial's `/users/name/main-key`, names nobody, so the finder says who owns the key by setting `PublicKey.Owner`.
+
+- **Set `Owner` only when it is confirmed.** The key's own document names an owner, but that proves one direction. Confirm that the owner's actor document lists the key, or read the key from that actor document in the first place.
+- **The owner comes from the key that verified the signature.** After a rotation, that is the key that `WithRefreshKey` returned.
+- **An owner on another origin is ignored**, and so is any owner for a key ID that has a fragment. `ActorID()` then returns the key ID, which matches no actor.
 
 ### Verification Options
 
@@ -113,7 +122,6 @@ In the event that you need to customize the way you verify a Request, you can pa
 | `VerifierIgnoreBodyDigest()` | Skip body-digest verification. | — |
 | `VerifierMaxBodySize(...)` | Sets the largest body, in bytes, that the Digest check reads. | 1 MiB |
 | `WithHostname(hostname)` | Names the host that requests are signed for, in place of the request's own `Host`. A server behind a proxy that rewrites `Host` passes its public name. The verifier never reads `X-Forwarded-Host`. | the request's `Host` |
-| `WithKeyOwner(finder)` | Names the actor behind a key whose ID has no fragment, such as GoToSocial's `/users/name/main-key`. `Signature.ActorID()` then returns that owner. An owner on another origin is ignored. | none |
 
 A verifier refuses a request whose `Date` is older or newer than the timeout allows, a request with no `Date` when the date must be signed, and a request that has a body and no `Digest` header.
 

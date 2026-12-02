@@ -26,15 +26,15 @@ type countingFinder struct {
 
 // find implements PublicKeyFinder.  It serves the same key to every keyID, because these tests turn
 // on WHETHER a finder ran, never on which key it was asked for.
-func (finder *countingFinder) find(_ string) (string, error) {
+func (finder *countingFinder) find(_ string) (PublicKey, error) {
 
 	finder.calls++
 
 	if finder.err != nil {
-		return "", finder.err
+		return PublicKey{}, finder.err
 	}
 
-	return finder.publicKeyPEM, nil
+	return PublicKey{PEM: finder.publicKeyPEM}, nil
 }
 
 // newRSARequest returns a GET request signed with a fresh RSA key, plus that key's PEM.

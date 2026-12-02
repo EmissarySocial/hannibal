@@ -174,8 +174,8 @@ func TestSignRequest(t *testing.T) {
 
 	var verified atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := sigs.Verify(r, func(string) (string, error) {
-			return sigs.EncodePublicPEM(privateKey), nil
+		_, err := sigs.Verify(r, func(string) (sigs.PublicKey, error) {
+			return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
 		})
 		verified.Store(err == nil)
 		w.WriteHeader(http.StatusOK)
@@ -313,7 +313,7 @@ func captureInbox(t *testing.T, sender Sender) (*httptest.Server, *capturedReque
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 		// Verify the signature (which also checks the digest) before the body is read
-		_, verifyErr := sigs.Verify(r, func(string) (string, error) { return publicKeyPEM, nil })
+		_, verifyErr := sigs.Verify(r, func(string) (sigs.PublicKey, error) { return sigs.PublicKey{PEM: publicKeyPEM}, nil })
 		body, readErr := io.ReadAll(r.Body)
 
 		captured.mu.Lock()

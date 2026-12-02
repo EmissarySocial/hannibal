@@ -40,8 +40,8 @@ func TestVerify_Manual(t *testing.T) {
 	require.NotEmpty(t, request.Header.Get("Signature"))
 
 	// Verify the Request
-	keyFinder := func(_ string) (string, error) {
-		return EncodePublicPEM(privateKey), nil
+	keyFinder := func(_ string) (PublicKey, error) {
+		return PublicKey{PEM: EncodePublicPEM(privateKey)}, nil
 	}
 
 	_, err = Verify(request, keyFinder)

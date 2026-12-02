@@ -19,7 +19,7 @@ import (
 // validator abstains so other validators in the chain can run).
 func TestHTTPSig_NoSignature(t *testing.T) {
 
-	v := NewHTTPSig(func(string) (string, error) { return "", nil })
+	v := NewHTTPSig(func(string) (sigs.PublicKey, error) { return sigs.PublicKey{}, nil })
 
 	request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", nil)
 	activity := streams.NewDocument(map[string]any{})
@@ -88,7 +88,7 @@ func TestDefaultKeyFinder_BareActorURL(t *testing.T) {
 	key, err := defaultKeyFinder(&activity, client)(keyID)
 
 	require.NoError(t, err)
-	require.Equal(t, "PEM-ENCODED-KEY", key)
+	require.Equal(t, sigs.PublicKey{PEM: "PEM-ENCODED-KEY", Owner: actorID}, key)
 	require.Equal(t, []string{actorID}, client.loaded, "the finder must ask for the actor by its URL")
 }
 
@@ -149,8 +149,8 @@ func TestHTTPSig_KeyNotFound(t *testing.T) {
 	request, _ := signedRequestForActor(t, actorID+"#main-key")
 	activity := actorDocument(actorID)
 
-	gone := NewHTTPSig(func(string) (string, error) {
-		return "", derp.Gone("test", "Actor has been deleted")
+	gone := NewHTTPSig(func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Gone("test", "Actor has been deleted")
 	})
 	require.Equal(t, ResultUnknown, gone.Validate(request, &activity))
 
@@ -169,8 +169,8 @@ func TestHTTPSig_With(t *testing.T) {
 	request, keyFinder := signedRequestForActor(t, actorID+"#main-key")
 	activity := actorDocument(actorID)
 
-	failing := func(string) (string, error) {
-		return "", derp.Internal("test", "This finder is replaced")
+	failing := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Internal("test", "This finder is replaced")
 	}
 
 	original := NewHTTPSig(failing, sigs.VerifierIgnoreTimeout())
@@ -240,8 +240,8 @@ func TestHTTPSig_WrongKey(t *testing.T) {
 	// The key finder returns an unrelated key.
 	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	wrongFinder := func(string) (string, error) {
-		return sigs.EncodePublicPEM(otherKey), nil
+	wrongFinder := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(otherKey)}, nil
 	}
 
 	v := NewHTTPSig(wrongFinder)
@@ -274,7 +274,7 @@ func TestHTTPSig_Signature(t *testing.T) {
 	require.Equal(t, ResultValid, v.Validate(request, &own))
 
 	// A request that cannot be verified names no signer
-	failing := func(string) (string, error) { return "", derp.NotFound("test", "Key not found") }
+	failing := func(string) (sigs.PublicKey, error) { return sigs.PublicKey{}, derp.NotFound("test", "Key not found") }
 	signature, result = NewHTTPSig(failing).Signature(request)
 	require.Equal(t, ResultUnknown, result)
 	require.Empty(t, signature.ActorID())
@@ -295,7 +295,7 @@ func TestHTTPSig_Signature_RequiresKeyFinder(t *testing.T) {
 }
 
 // TestHTTPSig_KeyOwner confirms that a key whose ID has no fragment is signed for by the owner
-// its document names, and only when that owner is on the key's own origin
+// that its key finder returns, and only when that owner is on the key's own origin
 func TestHTTPSig_KeyOwner(t *testing.T) {
 
 	const actorID = "https://gts.example.com/users/alice"
@@ -304,15 +304,20 @@ func TestHTTPSig_KeyOwner(t *testing.T) {
 	request, keyFinder := signedRequestForActor(t, keyID)
 	activity := actorDocument(actorID)
 
-	owner := func(result string) sigs.VerifierOption {
-		return sigs.WithKeyOwner(func(string) (string, error) { return result, nil })
+	// ownedBy returns a finder that serves the same key, with the provided owner
+	ownedBy := func(finder sigs.PublicKeyFinder, owner string) sigs.PublicKeyFinder {
+		return func(keyID string) (sigs.PublicKey, error) {
+			publicKey, err := finder(keyID)
+			publicKey.Owner = owner
+			return publicKey, err
+		}
 	}
 
-	// With no owner finder, the signer is the key's own ID, which is no actor
+	// With no owner, the signer is the key's own ID, which is no actor
 	require.Equal(t, ResultInvalid, NewHTTPSig(keyFinder).Validate(request, &activity))
 
 	// The owner on the key's origin is the signer
-	v := NewHTTPSig(keyFinder, owner(actorID))
+	v := NewHTTPSig(ownedBy(keyFinder, actorID))
 	signature, result := v.Signature(request)
 	require.Equal(t, ResultValid, result)
 	require.Equal(t, actorID, signature.ActorID())
@@ -320,22 +325,83 @@ func TestHTTPSig_KeyOwner(t *testing.T) {
 
 	// An owner on another origin is ignored, so a key cannot sign for an actor elsewhere
 	victim := actorDocument("https://victim.example.com/users/bob")
-	v = NewHTTPSig(keyFinder, owner("https://victim.example.com/users/bob"))
+	v = NewHTTPSig(ownedBy(keyFinder, "https://victim.example.com/users/bob"))
 	signature, result = v.Signature(request)
 	require.Equal(t, ResultValid, result)
 	require.Equal(t, keyID, signature.ActorID())
 	require.Equal(t, ResultInvalid, v.Validate(request, &victim))
 
-	// An owner that cannot be read is ignored too
-	failing := sigs.WithKeyOwner(func(string) (string, error) { return "", derp.NotFound("test", "No owner") })
-	require.Equal(t, ResultInvalid, NewHTTPSig(keyFinder, failing).Validate(request, &activity))
-
-	// A key ID with a fragment never asks, so its owner cannot be replaced
+	// A key ID with a fragment names its actor already, so its owner cannot be replaced
 	fragmentRequest, fragmentFinder := signedRequestForActor(t, actorID+"#main-key")
-	v = NewHTTPSig(fragmentFinder, owner("https://gts.example.com/users/mallory"))
+	v = NewHTTPSig(ownedBy(fragmentFinder, "https://gts.example.com/users/mallory"))
 	signature, result = v.Signature(fragmentRequest)
 	require.Equal(t, ResultValid, result)
 	require.Equal(t, actorID, signature.ActorID())
+}
+
+// TestHTTPSig_KeyOwner_RefreshedKey confirms that the owner comes from the key that verified
+// the signature, which after a rotation is the refreshed one
+func TestHTTPSig_KeyOwner_RefreshedKey(t *testing.T) {
+
+	const actorID = "https://gts.example.com/users/alice"
+	const keyID = actorID + "/main-key"
+
+	request, keyFinder := signedRequestForActor(t, keyID)
+	_, staleFinder := signedRequestForActor(t, keyID)
+
+	stale := func(keyID string) (sigs.PublicKey, error) {
+		publicKey, err := staleFinder(keyID)
+		publicKey.Owner = "https://gts.example.com/users/mallory"
+		return publicKey, err
+	}
+
+	refreshed := func(keyID string) (sigs.PublicKey, error) {
+		publicKey, err := keyFinder(keyID)
+		publicKey.Owner = actorID
+		return publicKey, err
+	}
+
+	signature, result := NewHTTPSig(stale, sigs.WithRefreshKey(refreshed)).Signature(request)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, actorID, signature.ActorID())
+}
+
+// TestHTTPSig_DefaultKeyFinder_PathKey confirms that the default finder, which reads the key
+// from the activity's actor, accepts a key whose ID has no fragment and loads only the actor
+func TestHTTPSig_DefaultKeyFinder_PathKey(t *testing.T) {
+
+	const actorID = "https://gts.example.com/users/alice"
+	const keyID = actorID + "/main-key"
+
+	request, keyFinder := signedRequestForActor(t, keyID)
+	publicKey, err := keyFinder(keyID)
+	require.NoError(t, err)
+
+	client := &actorClient{actor: map[string]any{
+		"id":   actorID,
+		"type": "Person",
+		"publicKey": map[string]any{
+			"id":           keyID,
+			"owner":        actorID,
+			"publicKeyPem": publicKey.PEM,
+		},
+	}}
+
+	activity := bareActorActivity(t, actorID)
+
+	require.Equal(t, ResultValid, NewHTTPSig(nil).WithClient(client).Validate(request, &activity))
+	require.Equal(t, []string{actorID}, client.loaded, "the key's own URL is never loaded")
+
+	// An actor on another server cannot claim the key, because it is not on the key's origin
+	const otherID = "https://other.example.com/users/mallory"
+	other := &actorClient{actor: map[string]any{
+		"id":        otherID,
+		"type":      "Person",
+		"publicKey": client.actor["publicKey"],
+	}}
+
+	otherActivity := bareActorActivity(t, otherID)
+	require.Equal(t, ResultInvalid, NewHTTPSig(nil).WithClient(other).Validate(request, &otherActivity))
 }
 
 // TestHTTPSig_OptionsReachVerifier confirms that options given to NewHTTPSig are actually forwarded
@@ -364,8 +430,8 @@ func TestHTTPSig_RefreshKeyRepairsRotation(t *testing.T) {
 	staleKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	staleFinder := func(string) (string, error) {
-		return sigs.EncodePublicPEM(staleKey), nil
+	staleFinder := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(staleKey)}, nil
 	}
 
 	v := NewHTTPSig(staleFinder, sigs.WithRefreshKey(rotatedFinder))
@@ -385,8 +451,8 @@ func TestHTTPSig_RefreshKeyStillChecksActor(t *testing.T) {
 	staleKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	staleFinder := func(string) (string, error) {
-		return sigs.EncodePublicPEM(staleKey), nil
+	staleFinder := func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(staleKey)}, nil
 	}
 
 	v := NewHTTPSig(staleFinder, sigs.WithRefreshKey(rotatedFinder))
@@ -411,8 +477,8 @@ func signedRequestForActor(t *testing.T, keyID string) (*http.Request, sigs.Publ
 	// Sign supplies the "Date" header itself when it is absent.
 	require.NoError(t, sigs.Sign(request, keyID, privateKey))
 
-	keyFinder := func(_ string) (string, error) {
-		return sigs.EncodePublicPEM(privateKey), nil
+	keyFinder := func(_ string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
 	}
 
 	return request, keyFinder
@@ -428,8 +494,8 @@ func TestChain_DeleteFromADeletedAccount(t *testing.T) {
 
 	request, _ := signedRequestForActor(t, actorID+"#main-key")
 
-	keyGone := NewHTTPSig(func(string) (string, error) {
-		return "", derp.Gone("test", "Actor has been deleted")
+	keyGone := NewHTTPSig(func(string) (sigs.PublicKey, error) {
+		return sigs.PublicKey{}, derp.Gone("test", "Actor has been deleted")
 	})
 
 	activity := streams.NewDocument(map[string]any{"type": "Delete", "actor": actorID, "object": actorID})

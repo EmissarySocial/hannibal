@@ -20,7 +20,7 @@ type Signature struct {
 	Signature []byte   // Base64 encoded signature
 	Created   int64    // Unix epoch (in seconds) when this signature was created
 	Expires   int64    // Unix epoch (in seconds) when this signature expires
-	Owner     string   // ID of the actor that owns the key, set only by a Verifier that has a KeyOwnerFinder
+	Owner     string   // ID of the actor that owns the key, set only by a Verifier whose key finder confirmed one
 }
 
 // NewSignature returns a fully initialized Signature object
