@@ -31,7 +31,7 @@ type Document struct {
 func NewDocument(value any, options ...DocumentOption) Document {
 
 	result := Document{
-		value:      property.NewValue(value),
+		value:      property.NewValue(unwrap(value)),
 		Metadata:   metadata.New(),
 		httpHeader: make(http.Header),
 		client:     NewNilClient(),
@@ -39,6 +39,25 @@ func NewDocument(value any, options ...DocumentOption) Document {
 
 	result.WithOptions(options...)
 	return result
+}
+
+// unwrap returns the plain value inside a Document, an Image, or an InteractionPolicy, and
+// returns any other value as it is
+func unwrap(value any) any {
+
+	switch typed := value.(type) {
+
+	case Document:
+		return typed.Value()
+
+	case Image:
+		return typed.value
+
+	case InteractionPolicy:
+		return typed.Map()
+	}
+
+	return value
 }
 
 // ParseDocument reads a Document from its JSON form, which may be an object, a list, or a
@@ -155,6 +174,13 @@ func (document Document) Clone() Document {
 
 // Get returns a sub-property of the current document
 func (document Document) Get(key string) Document {
+
+	// A list reads as its first item, so a list that begins with a URL is read as that URL
+	if document.IsSlice() {
+		if head := document.Head(); head.IsString() {
+			document = head
+		}
+	}
 
 	// Special handling for string values
 	if document.IsString() {
@@ -289,9 +315,9 @@ func (document Document) MustLoad(options ...any) Document {
 // then it is returned as-is.
 func (document Document) LoadLink(options ...any) Document {
 
-	// If this document is a string, then assume it's
-	// an ID and load it from the Intertubes.
-	if document.IsString() {
+	// If this document is a string, or a list that begins with one, then assume
+	// it's an ID and load it from the Intertubes.
+	if document.Head().IsString() {
 		return document.MustLoad(options...)
 	}
 

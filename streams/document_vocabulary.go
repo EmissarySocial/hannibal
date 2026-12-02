@@ -418,23 +418,35 @@ func (document Document) Type() string {
 	return vocab.Unknown
 }
 
-// Types returns the document's Types property.
-// A special case of the Type() function, which returns a slice of types
+// Types returns every value of the document's Type property, each one as Type would return it.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-type
 func (document Document) Types() sliceof.String {
 
 	// Try the ActivityPub standard "type" property first
 	if value := document.Get(vocab.PropertyType); !value.IsNil() {
-		return convert.SliceOfString(value.Slice())
+		return plainTexts(value)
 	}
 
 	// Try the JSON-LD standard "@type" property second
 	if value := document.Get(vocab.PropertyType_Alternate); !value.IsNil() {
-		return convert.SliceOfString(value.Slice())
+		return plainTexts(value)
 	}
 
 	// LOL, Fail
 	return []string{vocab.Unknown}
+}
+
+// plainTexts returns each item of a document as String would return it
+func plainTexts(document Document) sliceof.String {
+
+	result := convert.SliceOfString(document.Slice())
+
+	// RULE: The values come from another server, so each one is sanitized as String does
+	for index, value := range result {
+		result[index] = plainText(value)
+	}
+
+	return result
 }
 
 // Accuracy returns the document's Accuracy property.

@@ -66,22 +66,37 @@ func (document Document) IDs() sliceof.String {
 // RangeMentions returns an iterator over the IDs mentioned by the Document.
 func (document Document) RangeMentions() iter.Seq[string] {
 	return func(yield func(string) bool) {
-		for tag := document.Tag(); tag.NotNil(); tag = tag.Tail() {
+		for tag := range document.Tag().Range() {
 
-			if tag.Type() == vocab.LinkTypeMention {
-				if !yield(tag.Href()) {
-					return
-				}
+			// RULE: A tag written as a bare URL is skipped, because reading it would load it
+			if !tag.IsMap() {
+				continue
+			}
+
+			if tag.Type() != vocab.LinkTypeMention {
+				continue
+			}
+
+			// RULE: A Mention with no address names nobody, so no caller is handed one
+			href := tag.Href()
+
+			if href == "" {
+				continue
+			}
+
+			if !yield(href) {
+				return
 			}
 		}
 	}
 }
 
-// RangeAddressees returns an iterator over the addressees (to, cc, bto, bcc, audience) of the Document.
+// RangeAddressees returns an iterator over the IDs of the Document's addressees: its actor, to,
+// cc, bto and bcc, and then its mentions. It loads nothing.
 func (document Document) RangeAddressees() iter.Seq[string] {
 
 	return joinIterators(
-		document.Actor().RangeIDs(),
+		document.Get(vocab.PropertyActor).RangeIDs(),
 		document.To().RangeIDs(),
 		document.CC().RangeIDs(),
 		document.BTo().RangeIDs(),

@@ -206,3 +206,89 @@ func TestDocument_Recipients_SkipsWhatHasNoID(t *testing.T) {
 		"https://example.com/users/dave",
 	}, document.Recipients())
 }
+
+// TestDocument_RangeMentions_SkipsEmptyHref confirms that a Mention with no href yields nothing
+func TestDocument_RangeMentions_SkipsEmptyHref(t *testing.T) {
+
+	doc := NewDocument(map[string]any{
+		vocab.PropertyTag: []any{
+			map[string]any{vocab.PropertyType: vocab.LinkTypeMention},
+			map[string]any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: ""},
+			map[string]any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: "https://example.com/@alice"},
+		},
+	})
+
+	require.Equal(t, []string{"https://example.com/@alice"}, slices.Collect(doc.RangeMentions()))
+}
+
+// TestDocument_RangeMentions_BareURLTags confirms that tags written as bare URLs are never loaded
+func TestDocument_RangeMentions_BareURLTags(t *testing.T) {
+
+	client := &countingClient{}
+	doc := NewDocument(map[string]any{vocab.PropertyTag: bareURLs(100)}, WithClient(client))
+
+	require.Empty(t, slices.Collect(doc.RangeMentions()))
+	require.Zero(t, client.loads)
+}
+
+// TestDocument_RangeAddressees confirms the addressees and their order, and that reading them
+// loads nothing, with a client or without one
+func TestDocument_RangeAddressees(t *testing.T) {
+
+	value := map[string]any{
+		vocab.PropertyActor:    "https://example.com/users/actor",
+		vocab.PropertyTo:       []any{"https://example.com/users/to", vocab.NamespaceActivityStreamsPublic},
+		vocab.PropertyCC:       "https://example.com/users/cc",
+		vocab.PropertyBTo:      []any{map[string]any{vocab.PropertyID: "https://example.com/users/bto"}},
+		vocab.PropertyBCC:      "https://example.com/users/bcc",
+		vocab.PropertyAudience: "https://example.com/users/audience",
+		vocab.PropertyTag: []any{
+			map[string]any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: "https://example.com/users/mention"},
+			map[string]any{vocab.PropertyType: vocab.LinkTypeHashtag, vocab.PropertyHref: "https://example.com/tags/go"},
+			"https://example.com/tags/bare",
+		},
+	}
+
+	expected := []string{
+		"https://example.com/users/actor",
+		"https://example.com/users/to",
+		vocab.NamespaceActivityStreamsPublic,
+		"https://example.com/users/cc",
+		"https://example.com/users/bto",
+		"https://example.com/users/bcc",
+		"https://example.com/users/mention",
+	}
+
+	// Without a client, the actor is still named
+	require.Equal(t, expected, slices.Collect(NewDocument(value).RangeAddressees()))
+
+	// With a client, nothing is loaded
+	client := &countingClient{}
+	document := NewDocument(value, WithClient(client))
+
+	require.Equal(t, expected, slices.Collect(document.RangeAddressees()))
+	require.Zero(t, client.loads)
+}
+
+// TestDocument_RangeIDs_ListOfURLs confirms that a list of bare URLs is read, in every way that
+// reads only references, without loading any of them
+func TestDocument_RangeIDs_ListOfURLs(t *testing.T) {
+
+	client := &countingClient{}
+	document := NewDocument(map[string]any{vocab.PropertyTo: bareURLs(3)}, WithClient(client))
+	to := document.To()
+
+	expected := []string{"https://example.com/item/0", "https://example.com/item/1", "https://example.com/item/2"}
+
+	require.Equal(t, expected, slices.Collect(to.RangeIDs()))
+	require.Equal(t, sliceof.String(expected), to.IDs())
+	require.Equal(t, sliceof.String(expected), to.SliceOfString())
+	require.Equal(t, "https://example.com/item/0", to.ID())
+	require.Equal(t, 3, to.Len())
+
+	for item := range to.Range() {
+		require.True(t, item.IsString())
+	}
+
+	require.Zero(t, client.loads)
+}
