@@ -75,9 +75,8 @@ func Verify(document streams.Document) (string, error) {
 	return signerID, nil
 }
 
-// FindEd25519PublicKey returns the key that an actor publishes under `assertionMethod` with the
-// given id. The key must be a Multikey that the actor controls, on the actor's own origin.
-// A key that the actor lists by URL is loaded.
+// FindEd25519PublicKey returns the Multikey that an actor lists under `assertionMethod` with the
+// given id, on the actor's own origin and under its control. A key listed by URL is loaded.
 func FindEd25519PublicKey(actor streams.Document, verificationMethod string) (ed25519.PublicKey, error) {
 
 	const location = "hannibal.proof.FindEd25519PublicKey"

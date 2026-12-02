@@ -102,29 +102,8 @@ func readActivity(request *http.Request, client streams.Client, config ReceiveCo
 	return activity, nil
 }
 
-// verifySignature runs the validator chain up to its HTTPSig validator, and returns the
-// signature that validator verifies. Validators after it are not consulted.
-func verifySignature(request *http.Request, activity *streams.Document, validators []Validator) (sigs.Signature, bool) {
-
-	for _, item := range validators {
-
-		// The HTTPSig validator decides. It carries the key finder and the verifier options.
-		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
-			signature, result := signatureValidator.Signature(request, activity)
-			return signature, result == validator.ResultValid
-		}
-
-		// RULE: A validator ahead of it may refuse the request, but cannot stand in for a
-		// signature, so its ResultValid is not an answer here
-		if item.Validate(request, activity) == validator.ResultInvalid {
-			return sigs.Signature{}, false
-		}
-	}
-
-	// A chain with no HTTPSig validator can verify no signature
-	return sigs.Signature{}, false
-}
-
+// validateRequest runs the validator chain, and returns TRUE only when one validator accepts
+// the request before any refuses it
 func validateRequest(request *http.Request, document *streams.Document, validators []Validator) bool {
 
 	// Run each validator
@@ -146,4 +125,27 @@ func validateRequest(request *http.Request, document *streams.Document, validato
 
 	// If no validators can actually validate the document, then validation fails
 	return false
+}
+
+// verifySignature runs the validator chain up to its HTTPSig validator, and returns the
+// signature that validator verifies. Validators after it are not consulted.
+func verifySignature(request *http.Request, activity *streams.Document, validators []Validator) (sigs.Signature, bool) {
+
+	for _, item := range validators {
+
+		// The HTTPSig validator decides. It carries the key finder and the verifier options.
+		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
+			signature, result := signatureValidator.Signature(request, activity)
+			return signature, result == validator.ResultValid
+		}
+
+		// RULE: A validator ahead of it may refuse the request, but cannot stand in for a
+		// signature, so its ResultValid is not an answer here
+		if item.Validate(request, activity) == validator.ResultInvalid {
+			return sigs.Signature{}, false
+		}
+	}
+
+	// A chain with no HTTPSig validator can verify no signature
+	return sigs.Signature{}, false
 }

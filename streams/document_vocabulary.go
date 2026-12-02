@@ -19,9 +19,8 @@ func (document Document) AtContext() Document {
 	return document.Get(vocab.AtContext)
 }
 
-// ID returns the document's ID property, exactly as the other server wrote it. An ID is an
-// address and not text, so it is not sanitized, and it may be any URI or no URI at all.
-// https://www.w3.org/TR/activitystreams-vocabulary/#dfn-id
+// ID returns the document's ID property exactly as the other server wrote it: unsanitized, and
+// any URI or none. https://www.w3.org/TR/activitystreams-vocabulary/#dfn-id
 func (document Document) ID() string {
 
 	// Try the ActivityPub standard "id" property first
