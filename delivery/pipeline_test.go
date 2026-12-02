@@ -928,14 +928,18 @@ func TestSend_CollectionClaimedByAnotherOrigin(t *testing.T) {
 	test := newSendTest(t)
 	followers := test.alice + "/followers"
 
-	// Mallory is named first, and claims alice's followers as her own
+	// Mallory is the first candidate, and claims alice's followers as her own
 	mallory := "https://evil.example/@mallory"
 	test.client.documents[mallory] = map[string]any{"id": mallory, "type": "Person", "inbox": mallory + "/inbox", "followers": followers}
 
+	// Alice is a candidate through the post, and is not named directly: a direct copy would be hers
+	parent := test.server.URL + "/notes/3"
+	test.client.documents[parent] = map[string]any{"id": parent, "type": "Note", "attributedTo": []any{mallory, test.alice}}
+
 	body, err := json.Marshal(map[string]any{
 		"id": testActor + "/3", "type": "Create", "actor": testActor,
-		"to": []any{mallory, test.alice},
-		"cc": []any{followers},
+		"cc":     []any{followers},
+		"object": map[string]any{"type": "Note", "inReplyTo": parent},
 	})
 	require.NoError(t, err)
 

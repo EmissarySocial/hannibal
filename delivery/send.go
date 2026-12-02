@@ -2,13 +2,17 @@ package delivery
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/remote"
+	"github.com/benpate/remote/options"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
 	"github.com/benpate/uri"
@@ -35,6 +39,12 @@ const maxReplyParents = 4
 // argumentQueuedAt names the send task argument that holds when the delivery was first queued,
 // in Unix seconds. It outlasts a reschedule, which the task's own counters do not.
 const argumentQueuedAt = "queuedAt"
+
+// loadedActor is an actor to deliver to, with the URL that its document was loaded from
+type loadedActor struct {
+	document streams.Document // The actor's document, as its server wrote it
+	url      string           // The URL that was loaded, which the document cannot choose
+}
 
 // Send delivers one activity to one recipient's own inbox. Its arguments are those that
 // FanOut queued: "actor", "recipient", and the serialized "body".
@@ -64,13 +74,21 @@ func (pipeline Pipeline) Send(args mapof.Any) queue.Result {
 		return result
 	}
 
-	// RULE: Every delivery goes to the recipient's own inbox, never a shared one
-	inboxURL := target.Inbox().ID()
+	// RULE: An actor's id must be on the origin that its document was loaded from. A document
+	// chooses its own id, so only the URL that was loaded says whose server answered.
+	if uri.NotSameOrigin(target.document.ID(), target.url) {
+		err := derp.Forbidden(location, "Actor's id is not on the host it was loaded from. Delivery dropped.", "loaded: "+target.url, "actor: "+target.document.ID())
+		derp.Report(err)
+		return queue.Failure(err)
+	}
 
-	// RULE: The inbox must be on the actor's own origin. Otherwise a crowd of fake followers could
-	// each name a victim's server as their inbox, and every post would flood it.
-	if uri.NotSameOrigin(inboxURL, target.ID()) {
-		err := derp.Forbidden(location, "Inbox is not on the actor's host. Delivery dropped.", "actor: "+target.ID(), "inbox: "+inboxURL)
+	// RULE: Every delivery goes to the recipient's own inbox, never a shared one
+	inboxURL := target.document.Inbox().ID()
+
+	// RULE: The inbox must be on the origin the actor was loaded from. Otherwise a crowd of fake
+	// followers could each name a victim's server as their inbox, and every post would flood it.
+	if uri.NotSameOrigin(inboxURL, target.url) {
+		err := derp.Forbidden(location, "Inbox is not on the actor's host. Delivery dropped.", "loaded: "+target.url, "inbox: "+inboxURL)
 		derp.Report(err)
 		return queue.Failure(err)
 	}
@@ -95,7 +113,7 @@ func signerResult(err error, location string, actorID string) queue.Result {
 
 // resolve finds the actor that a recipient URL stands for: the actor itself, or the owner of a
 // remote collection. When it finds none, it returns the Result that ends the task.
-func (pipeline Pipeline) resolve(actorID string, recipientURL string, body string) (streams.Document, queue.Result, bool) {
+func (pipeline Pipeline) resolve(actorID string, recipientURL string, body string) (loadedActor, queue.Result, bool) {
 
 	const location = "hannibal.delivery.Pipeline.resolve"
 
@@ -103,48 +121,75 @@ func (pipeline Pipeline) resolve(actorID string, recipientURL string, body strin
 	document, loadError := pipeline.client.Load(recipientURL)
 
 	if (loadError == nil) && document.IsActor() {
-		return document, queue.Result{}, true
+		return loadedActor{document: document, url: recipientURL}, queue.Result{}, true
 	}
 
 	// Anything else may be a remote collection, which is not expanded: it stands for its owner
 	if owner, found := pipeline.collectionOwner(recipientURL, body); found {
-		return pipeline.resolveOwner(actorID, owner)
+		return pipeline.resolveOwner(actorID, owner, body)
 	}
 
 	// RULE: A recipient that is gone will not come back, so it is not retried
 	if derp.IsNotFoundOrGone(loadError) {
-		return streams.NilDocument(), queue.Failure(derp.Wrap(loadError, location, "Recipient no longer exists", "recipient: "+recipientURL)), false
+		return loadedActor{}, queue.Failure(derp.Wrap(loadError, location, "Recipient no longer exists", "recipient: "+recipientURL)), false
 	}
 
 	// Any other load error may pass, so the delivery is retried
 	if loadError != nil {
-		return streams.NilDocument(), queue.Error(derp.Wrap(loadError, location, "Loading recipient", "recipient: "+recipientURL)), false
+		return loadedActor{}, queue.Error(derp.Wrap(loadError, location, "Loading recipient", "recipient: "+recipientURL)), false
 	}
 
 	// RULE: A recipient that is neither an actor nor a collection with an owner has no inbox
-	return streams.NilDocument(), queue.Failure(derp.BadRequest(location, "Recipient is not an actor, and no owner was found for it", "recipient: "+recipientURL)), false
+	return loadedActor{}, queue.Failure(derp.BadRequest(location, "Recipient is not an actor, and no owner was found for it", "recipient: "+recipientURL)), false
 }
 
-// resolveOwner applies the application's recipient test to the owner of a remote collection,
-// who was not known when the fan-out filtered its list
-func (pipeline Pipeline) resolveOwner(actorID string, owner streams.Document) (streams.Document, queue.Result, bool) {
+// resolveOwner decides whether the owner of a remote collection receives this task's copy. The
+// owner was not known when the fan-out removed duplicates and filtered its list.
+func (pipeline Pipeline) resolveOwner(actorID string, owner loadedActor, body string) (loadedActor, queue.Result, bool) {
 
-	if (pipeline.filterOne != nil) && !pipeline.filterOne(actorID, owner.ID()) {
-		log.Debug().Str("owner", owner.ID()).Msg("hannibal.delivery: the owner of a remote collection is excluded")
-		return streams.NilDocument(), queue.Success(), false
+	// RULE: An owner whom the activity also names directly has a send task of their own, so
+	// this one ends quietly. The body says so on every server, with no shared memory.
+	if namesDirectly(body, owner.url) {
+		log.Debug().Str("owner", owner.url).Msg("hannibal.delivery: the owner of a remote collection is also named directly")
+		return loadedActor{}, queue.Success(), false
+	}
+
+	if (pipeline.filterOne != nil) && !pipeline.filterOne(actorID, owner.document.ID()) {
+		log.Debug().Str("owner", owner.document.ID()).Msg("hannibal.delivery: the owner of a remote collection is excluded")
+		return loadedActor{}, queue.Success(), false
 	}
 
 	return owner, queue.Result{}, true
 }
 
-// collectionOwner looks for the actor whose followers collection is the given URL, among the
-// actors that the activity itself points to. It never reads the collection's members.
-func (pipeline Pipeline) collectionOwner(collectionURL string, body string) (streams.Document, bool) {
+// namesDirectly returns TRUE if the body of an activity names the actor in `to` or `cc`. The
+// body no longer holds `bto` or `bcc`, so an actor named only there is not found.
+func namesDirectly(body string, actorURL string) bool {
 
 	activity := make(map[string]any)
 
 	if err := json.Unmarshal([]byte(body), &activity); err != nil {
-		return streams.NilDocument(), false
+		return false
+	}
+
+	// RULE: The Document is made without a client, so reading it loads nothing
+	for recipient := range extract(streams.NewDocument(activity)) {
+		if recipient.URL == actorURL {
+			return true
+		}
+	}
+
+	return false
+}
+
+// collectionOwner looks for the actor whose followers collection is the given URL, among the
+// actors that the activity itself points to. It never reads the collection's members.
+func (pipeline Pipeline) collectionOwner(collectionURL string, body string) (loadedActor, bool) {
+
+	activity := make(map[string]any)
+
+	if err := json.Unmarshal([]byte(body), &activity); err != nil {
+		return loadedActor{}, false
 	}
 
 	for _, candidateURL := range pipeline.ownerCandidates(collectionURL, activity) {
@@ -160,18 +205,19 @@ func (pipeline Pipeline) collectionOwner(collectionURL string, body string) (str
 			continue
 		}
 
-		// RULE: An actor owns only a collection on its own origin. Otherwise anyone the activity
-		// names could claim another actor's followers, and take the copy meant for that actor.
-		if uri.NotSameOrigin(collectionURL, candidate.ID()) {
+		// RULE: An actor owns only a collection on the origin it was loaded from, whatever id its
+		// document claims. Otherwise anyone the activity names could claim another actor's
+		// followers, and take the copy meant for that actor.
+		if uri.NotSameOrigin(collectionURL, candidateURL) {
 			continue
 		}
 
 		if candidate.Followers().ID() == collectionURL {
-			return candidate, true
+			return loadedActor{document: candidate, url: candidateURL}, true
 		}
 	}
 
-	return streams.NilDocument(), false
+	return loadedActor{}, false
 }
 
 // ownerCandidates lists the actors that might own a collection the activity names: the authors
@@ -237,11 +283,14 @@ func (pipeline Pipeline) ownerCandidates(collectionURL string, activity map[stri
 // post signs one request with the actor's key and delivers the body to the inbox as it was queued
 func (pipeline Pipeline) post(signer Signer, inboxURL string, body string) error {
 
+	// RULE: A redirect is followed only on the inbox's own host and port, so the signed body
+	// reaches no other server. remote refuses any other redirect with a 403.
 	transaction := remote.Post(inboxURL).
 		Accept(vocab.ContentTypeActivityPub).
 		ContentType(vocab.ContentTypeActivityPub).
-		With(signRequest(signer.PrivateKey())).
+		With(signRequest(signer.PrivateKey()), options.TruncateResponse(streams.MaxResponseSize)).
 		Body(body).
+		AllowHosts(redirectHost(inboxURL)).
 		AllowPrivateIPs(pipeline.allowPrivateIPs)
 
 	// The application's own options, such as a circuit breaker's, are built new for each request
@@ -250,6 +299,31 @@ func (pipeline Pipeline) post(signer Signer, inboxURL string, body string) error
 	}
 
 	return transaction.Send()
+}
+
+// redirectHost returns the host and port of an inbox, which is the only place that a delivery
+// to it may be redirected. A URL with no host or no known port yields a value that matches nothing.
+func redirectHost(inboxURL string) string {
+
+	parsed, err := url.Parse(inboxURL)
+
+	if err != nil {
+		return ":"
+	}
+
+	port := parsed.Port()
+
+	// A port that the URL leaves out is the default one for its scheme
+	if port == "" {
+		switch strings.ToLower(parsed.Scheme) {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+
+	return net.JoinHostPort(strings.ToLower(parsed.Hostname()), port)
 }
 
 // result returns what happens to a send task after its delivery. It only reads the error: a

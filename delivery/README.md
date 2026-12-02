@@ -19,9 +19,9 @@ It then removes `bto` and `bcc` at every level, attaches an integrity proof if t
 
 **`Delivery:Send`** delivers to one recipient:
 
-1. **Resolve** the recipient through the application's client. A remote collection is never expanded; it stands for its owner, who is found among the actors that the activity points to.
-2. **Check the inbox:** an inbox on a different origin than its actor is refused.
-3. **Sign and deliver** to the recipient's own inbox, with whatever `remote` options the application adds.
+1. **Resolve** the recipient through the application's client. A remote collection is never expanded; it stands for its owner, who is found among the actors that the activity points to. An owner whom the activity also names in `to` or `cc` already has a send task, so the collection's task ends without a delivery.
+2. **Check the actor and the inbox** against the URL that was loaded, never against the `id` that the document claims. An actor whose `id` or `inbox` is on a different origin than that URL is refused, and so is a collection claimed by an actor loaded from another origin.
+3. **Sign and deliver** to the recipient's own inbox, with whatever `remote` options the application adds. A redirect is followed only to the inbox's own host and port, and no more than `streams.MaxResponseSize` bytes of the answer are read.
 4. **Choose the task's result** from the error that comes back.
 
 ## What the application supplies
@@ -61,6 +61,9 @@ The send task reads only the error's status code and wait, so an option that ref
 | 408, 5xx, a timeout, or no answer | is retried |
 | 404 or 410 | fails for good |
 | any other 4xx | fails for good |
+| 403 from `remote`: a private address, or a redirect to another host or port | fails for good |
+
+An answer longer than `streams.MaxResponseSize` is cut off there and is not an error, so its status code still chooses the row.
 
 A send task is retried 17 times, doubling its wait up to one day, which covers just over seven days.
 

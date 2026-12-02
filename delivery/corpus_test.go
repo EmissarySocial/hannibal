@@ -98,19 +98,30 @@ func TestCorpus_Fediverse_Send(t *testing.T) {
 			interceptor := &requestRecorder{}
 			pipeline := New(nil, corpusClient{}, testSigners, WithRemoteOptions(interceptor.options))
 
+			recipients := outcome.recorder.recipients()
 			expectedInboxes := make([]string, 0, len(outcome.recorder.tasks))
+			delivered := make([]queue.Task, 0, len(outcome.recorder.tasks))
 
 			for _, task := range outcome.recorder.tasks {
+
+				recipient := task.Arguments.GetString("recipient")
 				result := pipeline.Send(task.Arguments)
 				require.Equal(t, queue.ResultStatusSuccess, result.Status, "%v", result.Error)
-				expectedInboxes = append(expectedInboxes, corpusInbox(task.Arguments.GetString("recipient")))
+
+				// An owner named beside their own collection receives the direct copy only
+				if owner, isCollection := strings.CutSuffix(recipient, "/followers"); isCollection && slices.Contains(recipients, owner) {
+					continue
+				}
+
+				expectedInboxes = append(expectedInboxes, corpusInbox(recipient))
+				delivered = append(delivered, task)
 			}
 
 			require.Equal(t, expectedInboxes, interceptor.urls())
 
 			for index, request := range interceptor.requests {
 
-				task := outcome.recorder.tasks[index]
+				task := delivered[index]
 				body := interceptor.bodies[index]
 
 				// The inbox receives the bytes that the fan-out queued
