@@ -15,6 +15,7 @@ import (
 // https://docs.joinmastodon.org/spec/security/
 type HTTPSig struct {
 	keyFinder sigs.PublicKeyFinder
+	client    streams.Client
 	options   []sigs.VerifierOption
 }
 
@@ -36,6 +37,13 @@ func (validator HTTPSig) WithKeyFinder(keyFinder sigs.PublicKeyFinder) HTTPSig {
 	return validator
 }
 
+// WithClient returns a copy of this validator whose default key finder loads the activity's
+// actor with the provided client. A validator with a key finder of its own never uses it.
+func (validator HTTPSig) WithClient(client streams.Client) HTTPSig {
+	validator.client = client
+	return validator
+}
+
 // WithOptions returns a copy of this validator with more verifier options, applied after its own
 func (validator HTTPSig) WithOptions(options ...sigs.VerifierOption) HTTPSig {
 	validator.options = append(slices.Clone(validator.options), options...)
@@ -49,10 +57,10 @@ func (validator HTTPSig) Validate(request *http.Request, activity *streams.Docum
 	// Try to use the KeyFinder configured in this Validator.
 	keyFinder := validator.keyFinder
 
-	// If none is provided, then use the default KeyFinder, which asks the Actor's own server for
-	// the key. It gets a client of its own, because the activity may carry none.
+	// If none is provided, then use the default KeyFinder, which reads the key from the
+	// activity's Actor.
 	if keyFinder == nil {
-		keyFinder = defaultKeyFinder(activity, streams.NewDefaultClient())
+		keyFinder = defaultKeyFinder(activity, validator.actorClient())
 	}
 
 	signature, result := validator.verify(request, keyFinder)
@@ -70,6 +78,17 @@ func (validator HTTPSig) Validate(request *http.Request, activity *streams.Docum
 
 	log.Trace().Msg("Hannibal Inbox: HTTP Signature Verified")
 	return ResultValid
+}
+
+// actorClient returns the client that the default key finder loads actors with. Without
+// WithClient it is a new default client, because the activity may carry none.
+func (validator HTTPSig) actorClient() streams.Client {
+
+	if validator.client != nil {
+		return validator.client
+	}
+
+	return streams.NewDefaultClient()
 }
 
 // HasKeyFinder returns TRUE if this validator was given a key finder of its own
@@ -100,7 +119,7 @@ func (validator HTTPSig) verify(request *http.Request, keyFinder sigs.PublicKeyF
 	// Note whether the key could be found, which is not the same as a signature that is wrong
 	keyNotFound := false
 
-	findKey := func(keyID string) (string, error) {
+	findKey := func(keyID string) (sigs.PublicKey, error) {
 
 		key, err := keyFinder(keyID)
 
@@ -129,20 +148,21 @@ func (validator HTTPSig) verify(request *http.Request, keyFinder sigs.PublicKeyF
 	return signature, ResultValid
 }
 
-// defaultKeyFinder looks up the public key of the activity's actor. It loads the actor with
-// the client it is given, and not with the client that the activity carries.
+// defaultKeyFinder looks up a public key in the document of the activity's actor, who is then
+// its owner. It loads the actor with the client it is given, and not with the activity's own.
 func defaultKeyFinder(activity *streams.Document, client streams.Client) sigs.PublicKeyFinder {
 
 	const location = "hannibal.validator.defaultKeyFinder"
 
-	return func(keyID string) (string, error) {
+	return func(keyID string) (sigs.PublicKey, error) {
 
 		// RULE: The actor is read as an ID, which loads nothing. `Actor()` is empty for a bare
 		// URL when the activity has no client, and then no key could ever be found.
-		actor, err := client.Load(activity.ActorID())
+		actorID := activity.ActorID()
+		actor, err := client.Load(actorID)
 
 		if err != nil {
-			return "", derp.Wrap(err, location, "Retrieving Actor from ActivityPub activity", activity.Value())
+			return sigs.PublicKey{}, derp.Wrap(err, location, "Retrieving Actor from ActivityPub activity", actorID)
 		}
 
 		// Search the Actor's public keys for the one that matches the provided keyID
@@ -151,12 +171,14 @@ func defaultKeyFinder(activity *streams.Document, client streams.Client) sigs.Pu
 			// Verify that the key ID retrieved from the Actor matches the key ID provided in the Signature
 			// Without this step, it is possible for an attacker to sign a request with a key that does not belong to the Actor.
 			if key.ID() == keyID {
-				return key.PublicKeyPEM(), nil
+
+				// The actor's own document lists this key, so the actor is its owner
+				return sigs.PublicKey{PEM: key.PublicKeyPEM(), Owner: actorID}, nil
 			}
 		}
 
 		// If none match, then return a (hopefully informative) error.
 		log.Trace().Str("keyId", keyID).Msg("Hannibal Inbox: Could not find remote actor's public key")
-		return "", derp.BadRequest(location, "Actor must publish the key used to sign this request", actor.ID(), keyID)
+		return sigs.PublicKey{}, derp.BadRequest(location, "Actor must publish the key used to sign this request", actor.ID(), keyID)
 	}
 }
