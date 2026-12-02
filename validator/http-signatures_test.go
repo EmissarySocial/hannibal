@@ -404,6 +404,83 @@ func TestHTTPSig_DefaultKeyFinder_PathKey(t *testing.T) {
 	require.Equal(t, ResultInvalid, NewHTTPSig(nil).WithClient(other).Validate(request, &otherActivity))
 }
 
+// TestHTTPSig_DefaultKeyFinder_KeyAsBareURL confirms that the default finder reads only a key
+// that the actor's document embeds. A key listed by its URL is not loaded, so it is not found.
+func TestHTTPSig_DefaultKeyFinder_KeyAsBareURL(t *testing.T) {
+
+	const actorID = "https://example.com/users/alice"
+	const keyID = "https://example.com/keys/alice"
+
+	request, keyFinder := signedRequestForActor(t, keyID)
+	publicKey, err := keyFinder(keyID)
+	require.NoError(t, err)
+
+	keyDocument := map[string]any{"id": keyID, "owner": actorID, "publicKeyPem": publicKey.PEM}
+
+	for name, listed := range map[string]any{
+		"OneURL":           keyID,
+		"ListOfURLs":       []any{"https://example.com/keys/other", keyID},
+		"URLAfterAnObject": []any{map[string]any{"id": "https://example.com/keys/other", "publicKeyPem": "OTHER"}, keyID},
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			client := &urlClient{documents: map[string]map[string]any{
+				actorID: {"id": actorID, "type": "Person", "publicKey": listed},
+				keyID:   keyDocument,
+			}}
+
+			activity := bareActorActivity(t, actorID)
+
+			require.Equal(t, ResultUnknown, NewHTTPSig(nil).WithClient(client).Validate(request, &activity))
+			require.Equal(t, []string{actorID}, client.loaded, "the key's own URL is never loaded")
+		})
+	}
+
+	// An embedded key is still found when it follows a key listed by URL
+	client := &urlClient{documents: map[string]map[string]any{
+		actorID: {"id": actorID, "type": "Person", "publicKey": []any{"https://example.com/keys/other", keyDocument}},
+	}}
+
+	activity := bareActorActivity(t, actorID)
+
+	require.Equal(t, ResultValid, NewHTTPSig(nil).WithClient(client).Validate(request, &activity))
+	require.Equal(t, []string{actorID}, client.loaded)
+}
+
+// urlClient is a streams.Client that answers each URL with its own document, bound to this
+// client, and records every URL it is asked for
+type urlClient struct {
+	documents map[string]map[string]any
+	loaded    []string
+}
+
+// Load returns the document for a URL, or NotFound
+func (client *urlClient) Load(url string, _ ...any) (streams.Document, error) {
+
+	client.loaded = append(client.loaded, url)
+
+	document, exists := client.documents[url]
+
+	if !exists {
+		return streams.NilDocument(), derp.NotFound("test", "Document not found", url)
+	}
+
+	return streams.NewDocument(document, streams.WithClient(client)), nil
+}
+
+// Save implements the streams.Client interface, and stores nothing
+func (client *urlClient) Save(streams.Document) error {
+	return nil
+}
+
+// Delete implements the streams.Client interface, and removes nothing
+func (client *urlClient) Delete(string) error {
+	return nil
+}
+
+// SetRootClient implements the streams.Client interface, and keeps no root
+func (client *urlClient) SetRootClient(streams.Client) {}
+
 // TestHTTPSig_OptionsReachVerifier confirms that options given to NewHTTPSig are actually forwarded
 // to sigs.Verify, rather than being accepted and quietly dropped.
 func TestHTTPSig_OptionsReachVerifier(t *testing.T) {

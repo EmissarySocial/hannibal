@@ -166,7 +166,13 @@ func defaultKeyFinder(activity *streams.Document, client streams.Client) sigs.Pu
 		}
 
 		// Search the Actor's public keys for the one that matches the provided keyID
-		for key := actor.PublicKey(); key.NotNil(); key = key.Tail() {
+		for key := range actor.PublicKey().Range() {
+
+			// RULE: Only a key that the actor's document embeds. A key listed by its URL
+			// would be loaded from that URL, and a key document proves no owner.
+			if !key.IsMap() {
+				continue
+			}
 
 			// Verify that the key ID retrieved from the Actor matches the key ID provided in the Signature
 			// Without this step, it is possible for an attacker to sign a request with a key that does not belong to the Actor.

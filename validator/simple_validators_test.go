@@ -57,3 +57,41 @@ func TestMatchActor(t *testing.T) {
 		assert.Equal(t, ResultInvalid, v.Validate(blankRequest(), &activity))
 	})
 }
+
+// TestMatchActor_BareURL confirms that an actor written as a bare URL is compared as written,
+// with or without a client, and is never loaded
+func TestMatchActor_BareURL(t *testing.T) {
+
+	const aliceID = "https://example.com/users/alice"
+	const malloryID = "https://example.com/users/mallory"
+
+	v := NewMatchActor(aliceID)
+
+	t.Run("matching actor, no client -> valid", func(t *testing.T) {
+		activity := streams.NewDocument(map[string]any{vocab.PropertyActor: aliceID})
+		assert.Equal(t, ResultValid, v.Validate(blankRequest(), &activity))
+	})
+
+	t.Run("another actor whose document claims the expected id -> invalid", func(t *testing.T) {
+
+		// Mallory's own server answers for her URL, with Alice's id
+		client := &actorClient{actor: map[string]any{
+			vocab.PropertyID:   aliceID,
+			vocab.PropertyType: vocab.ActorTypePerson,
+		}}
+
+		activity := streams.NewDocument(map[string]any{vocab.PropertyActor: malloryID}, streams.WithClient(client))
+
+		assert.Equal(t, ResultInvalid, v.Validate(blankRequest(), &activity))
+		assert.Empty(t, client.loaded, "the actor must not be loaded")
+	})
+
+	t.Run("matching actor, with a client -> valid and not loaded", func(t *testing.T) {
+
+		client := &actorClient{actor: map[string]any{vocab.PropertyID: malloryID}}
+		activity := streams.NewDocument(map[string]any{vocab.PropertyActor: aliceID}, streams.WithClient(client))
+
+		assert.Equal(t, ResultValid, v.Validate(blankRequest(), &activity))
+		assert.Empty(t, client.loaded, "the actor must not be loaded")
+	})
+}
