@@ -2,6 +2,7 @@ package collections
 
 import (
 	"iter"
+	"strconv"
 	"testing"
 	"time"
 
@@ -94,4 +95,36 @@ func TestRangeDocumentsBefore_EarlyStop(t *testing.T) {
 func TestRangeDocumentsBefore_Empty(t *testing.T) {
 	got := collectIDs(RangeDocumentsBefore(sliceIterator(), 0))
 	assert.Empty(t, got)
+}
+
+// TestRangeDocumentsBefore_IsNotACount confirms that the second argument is read as a Unix
+// timestamp: a small number is a moment in 1970, and yields no document published since
+func TestRangeDocumentsBefore_IsNotACount(t *testing.T) {
+
+	published := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	documents := make([]streams.Document, 0, 30)
+
+	for index := range 30 {
+		documents = append(documents, docWithPublished("https://example.com/"+strconv.Itoa(index), published))
+	}
+
+	assert.Empty(t, collectIDs(RangeDocumentsBefore(sliceIterator(documents...), 10)))
+	assert.Len(t, collectIDs(RangeDocumentsBefore(sliceIterator(documents...), published.Unix())), 30)
+}
+
+// TestRangeDocumentsBefore_KeepsReading confirms that the filter does not stop at the first
+// later document, so an older one behind it is still yielded
+func TestRangeDocumentsBefore_KeepsReading(t *testing.T) {
+
+	base := time.Date(2024, time.January, 15, 12, 0, 0, 0, time.UTC)
+
+	input := sliceIterator(
+		docWithPublished("https://example.com/later", base.Add(time.Hour)),
+		docWithPublished("https://example.com/earlier", base.Add(-time.Hour)),
+		docWithPublished("https://example.com/latest", base.Add(2*time.Hour)),
+		docWithPublished("https://example.com/earliest", base.Add(-2*time.Hour)),
+	)
+
+	got := collectIDs(RangeDocumentsBefore(input, base.Unix()))
+	assert.Equal(t, []string{"https://example.com/earlier", "https://example.com/earliest"}, got)
 }
