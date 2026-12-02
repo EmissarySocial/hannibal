@@ -1,7 +1,7 @@
 package vocab
 
 // ValidateActivityType validates the ActivityPub "type" of the given activity.
-// It returns "UNKNOWN" if the type is not recognized.
+// It returns "Unknown" if the type is not recognized.
 func ValidateActivityType(activityType string) string {
 
 	switch activityType {
@@ -33,7 +33,11 @@ func ValidateActivityType(activityType string) string {
 		ActivityTypeTravel,
 		ActivityTypeUndo,
 		ActivityTypeUpdate,
-		ActivityTypeView:
+		ActivityTypeView,
+		ActivityTypeEmojiReact,
+		ActivityTypeEmojiReactAlt,
+		ActivityTypeQuoteRequest,
+		CoreTypeActivity:
 
 		return activityType
 	}
@@ -42,7 +46,7 @@ func ValidateActivityType(activityType string) string {
 }
 
 // ValidateActorType validates the ActivityPub "type" of the given actor.
-// It returns "UNKNOWN" if the type is not recognized.
+// It returns "Unknown" if the type is not recognized.
 func ValidateActorType(actorType string) string {
 
 	switch actorType {
@@ -60,7 +64,7 @@ func ValidateActorType(actorType string) string {
 }
 
 // ValidateObjectType validates the ActivityPub "type" of the given object or link.
-// It returns "UNKNOWN" if the type is not recognized.
+// It returns "Unknown" if the type is not recognized.
 func ValidateObjectType(objectType string) string {
 
 	switch objectType {
@@ -77,7 +81,17 @@ func ValidateObjectType(objectType string) string {
 		ObjectTypeRelationship,
 		ObjectTypeTombstone,
 		ObjectTypeVideo,
-		LinkTypeMention:
+		ObjectTypeKey,
+		ObjectTypeQuoteAuthorization,
+		ObjectTypeGroupInfo,
+		ObjectTypeKeyPackage,
+		ObjectTypePublicMessage,
+		ObjectTypePrivateMessage,
+		ObjectTypeWelcome,
+		LinkTypeMention,
+		LinkTypeHashtag,
+		CoreTypeObject,
+		CoreTypeLink:
 
 		return objectType
 	}

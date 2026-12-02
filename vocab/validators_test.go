@@ -41,6 +41,10 @@ func TestValidateActivityType(t *testing.T) {
 		ActivityTypeUndo,
 		ActivityTypeUpdate,
 		ActivityTypeView,
+		ActivityTypeEmojiReact,
+		ActivityTypeEmojiReactAlt,
+		ActivityTypeQuoteRequest,
+		CoreTypeActivity,
 	}
 
 	for _, activityType := range valid {
@@ -113,7 +117,17 @@ func TestValidateObjectType(t *testing.T) {
 		ObjectTypeRelationship,
 		ObjectTypeTombstone,
 		ObjectTypeVideo,
+		ObjectTypeKey,
+		ObjectTypeQuoteAuthorization,
+		ObjectTypeGroupInfo,
+		ObjectTypeKeyPackage,
+		ObjectTypePublicMessage,
+		ObjectTypePrivateMessage,
+		ObjectTypeWelcome,
 		LinkTypeMention,
+		LinkTypeHashtag,
+		CoreTypeObject,
+		CoreTypeLink,
 	}
 
 	for _, objectType := range valid {
