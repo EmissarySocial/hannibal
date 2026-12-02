@@ -20,6 +20,7 @@ type Signature struct {
 	Signature []byte   // Base64 encoded signature
 	Created   int64    // Unix epoch (in seconds) when this signature was created
 	Expires   int64    // Unix epoch (in seconds) when this signature expires
+	Owner     string   // ID of the actor that owns the key, set only by a Verifier that has a KeyOwnerFinder
 }
 
 // NewSignature returns a fully initialized Signature object
@@ -198,9 +199,14 @@ func (signature Signature) ExpiresString() string {
 	return strconv.FormatInt(signature.Expires, 10)
 }
 
-// ActorID returns the URL of the Key without a fragment.
-// This *should* be the URL of the Actor who created this signature.
+// ActorID returns the ID of the actor who made this signature: the key's verified owner when
+// the Verifier found one, and otherwise the key's ID without its fragment.
 func (signature Signature) ActorID() string {
+
+	if signature.Owner != "" {
+		return signature.Owner
+	}
+
 	actorID, _, _ := strings.Cut(signature.KeyID, "#")
 	return actorID
 }

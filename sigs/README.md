@@ -113,6 +113,7 @@ In the event that you need to customize the way you verify a Request, you can pa
 | `VerifierIgnoreBodyDigest()` | Skip body-digest verification. | — |
 | `VerifierMaxBodySize(...)` | Sets the largest body, in bytes, that the Digest check reads. | 1 MiB |
 | `WithHostname(hostname)` | Names the host that requests are signed for, in place of the request's own `Host`. A server behind a proxy that rewrites `Host` passes its public name. The verifier never reads `X-Forwarded-Host`. | the request's `Host` |
+| `WithKeyOwner(finder)` | Names the actor behind a key whose ID has no fragment, such as GoToSocial's `/users/name/main-key`. `Signature.ActorID()` then returns that owner. An owner on another origin is ignored. | none |
 
 A verifier refuses a request whose `Date` is older or newer than the timeout allows, a request with no `Date` when the date must be signed, and a request that has a body and no `Digest` header.
 

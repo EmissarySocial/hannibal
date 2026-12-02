@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/re"
 	"github.com/benpate/rosetta/slice"
+	"github.com/benpate/uri"
 	"github.com/rs/zerolog/log"
 )
 
@@ -25,6 +27,7 @@ type Verifier struct {
 	RefreshKey      PublicKeyFinder // If present, this is consulted when a signature fails, to detect a rotated key.  Default is nil.
 	MaxBodySize     int64           // Largest body that the Digest check reads. Default is re.DefaultMaximum.
 	Hostname        string          // If set, the host that requests are signed for. Default is the request's own Host.
+	KeyOwner        KeyOwnerFinder  // If present, this names the actor that owns a key whose ID has no fragment.  Default is nil.
 }
 
 // NewVerifier returns a fully initialized Verifier
@@ -162,7 +165,7 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 	err = verifier.verifyWithKey(request, signature, certificate)
 
 	if err == nil {
-		return signature, nil
+		return verifier.withOwner(signature), nil
 	}
 
 	// RULE: Without a RefreshKey function, a failed verification is final.
@@ -194,7 +197,37 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 		return signature, derp.Wrap(err, location, "Signature is invalid, including against the refreshed key", signature.KeyID)
 	}
 
-	return signature, nil
+	return verifier.withOwner(signature), nil
+}
+
+// withOwner returns a verified signature with the owner of its key, when the key's ID does not
+// already name one
+func (verifier *Verifier) withOwner(signature Signature) Signature {
+
+	if verifier.KeyOwner == nil {
+		return signature
+	}
+
+	// A key ID with a fragment names its actor already
+	if strings.Contains(signature.KeyID, "#") {
+		return signature
+	}
+
+	// A key whose owner cannot be read keeps its own ID, which matches no actor
+	owner, err := verifier.KeyOwner(signature.KeyID)
+
+	if err != nil {
+		return signature
+	}
+
+	// RULE: Only an owner on the key's own origin, because that server is the only one that
+	// can speak for both
+	if !uri.IsSameOrigin(owner, signature.KeyID) {
+		return signature
+	}
+
+	signature.Owner = owner
+	return signature
 }
 
 // maxBodySize returns the largest body that the Digest check reads

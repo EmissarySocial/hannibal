@@ -280,6 +280,20 @@ func TestHTTPSig_Signature(t *testing.T) {
 	require.Empty(t, signature.ActorID())
 }
 
+
+// TestHTTPSig_KeyOwner confirms that a key whose ID has no fragment is signed for by the owner
+// its document names, and only when that owner is on the key's own origin
+func TestHTTPSig_KeyOwner(t *testing.T) {
+
+	const actorID = "https://gts.example.com/users/alice"
+	const keyID = actorID + "/main-key"
+
+	request, keyFinder := signedRequestForActor(t, keyID)
+	activity := actorDocument(actorID)
+
+	owner := func(result string) sigs.VerifierOption {
+		return sigs.WithKeyOwner(func(string) (string, error) { return result, nil })
+	}
 // TestHTTPSig_OptionsReachVerifier confirms that options given to NewHTTPSig are actually forwarded
 // to sigs.Verify, rather than being accepted and quietly dropped.
 func TestHTTPSig_OptionsReachVerifier(t *testing.T) {
