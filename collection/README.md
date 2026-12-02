@@ -31,7 +31,7 @@ func handleOutbox(writer http.ResponseWriter, request *http.Request) error {
 - **no `after`** — returns the top-level `OrderedCollection` (with `first`/`last` page links and the total count).
 - **`after=<id>`** — returns the `OrderedCollectionPage` of items following that cursor.
 
-Every response is served as `application/activity+json`. `Serve` takes a standard `http.ResponseWriter` and `*http.Request`, so it works under any router; with echo, pass `ctx.Response()` and `ctx.Request()`. The cursor in `first` and `next` is an item's id, query-escaped. A full page whose last item has no id names no `next` page.
+Every response is served as `application/activity+json`. `Serve` takes a standard `http.ResponseWriter` and `*http.Request`, so it works under any router; with echo, pass `ctx.Response()` and `ctx.Request()`. The cursor in `first` and `next` is an item's id, query-escaped, and a collection id that already has a query keeps it. A full page whose last item has no id names no `next` page. A count below zero is served as an empty collection.
 
 The `countFunc` and `iteratorFunc` are expected to already encode any filtering (actor permissions,
 visibility, cursors); `Serve` does not add its own access control.

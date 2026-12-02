@@ -337,6 +337,84 @@ func TestServe_FullObjectsRenderWhole(t *testing.T) {
 	assert.Equal(t, vocab.ActivityTypeCreate, first[vocab.PropertyType])
 }
 
+// TestServe_CollectionIDWithQuery confirms that a collection whose id already has a query keeps
+// it in `first`, `next`, and the page's own `id`, and that each of those is a URL that parses
+func TestServe_CollectionIDWithQuery(t *testing.T) {
+
+	const collectionID = "https://example.com/outbox?type=Create"
+	const lastID = "https://example.com/activity?a=1&b=2"
+
+	activities := makeActivities(maxItemsPerPage, false)
+	activities[maxItemsPerPage-1] = mapof.Any{vocab.PropertyID: lastID}
+
+	// The collection names its first page
+	request, recorder := newContext(collectionID)
+	require.NoError(t, Serve(recorder, request, collectionID, counter(1000), iterator(activities)))
+
+	first, isString := decodeBody(t, recorder)[vocab.PropertyFirst].(string)
+	require.True(t, isString)
+	requirePageURL(t, first, firstPage)
+
+	// The first page names itself and the page after it
+	request, recorder = newContext(first)
+	require.NoError(t, Serve(recorder, request, collectionID, counter(1000), iterator(activities)))
+
+	body := decodeBody(t, recorder)
+	require.Equal(t, vocab.CoreTypeOrderedCollectionPage, body[vocab.PropertyType])
+	require.Equal(t, first, body[vocab.PropertyID])
+	require.Equal(t, collectionID, body[vocab.PropertyPartOf])
+
+	next, isString := body[vocab.PropertyNext].(string)
+	require.True(t, isString)
+	requirePageURL(t, next, lastID)
+}
+
+// requirePageURL fails the test unless the address is the test's outbox with its `type` query
+// intact and the given cursor
+func requirePageURL(t *testing.T, address string, after string) {
+
+	t.Helper()
+
+	parsed, err := url.Parse(address)
+	require.NoError(t, err)
+	require.Equal(t, "example.com", parsed.Host)
+	require.Equal(t, "/outbox", parsed.Path)
+	require.Equal(t, url.Values{"type": {"Create"}, "after": {after}}, parsed.Query(), address)
+}
+
+// TestPageURL confirms the address of a page for each shape of collection id
+func TestPageURL(t *testing.T) {
+
+	// A plain id gains a query
+	assert.Equal(t, "https://example.com/outbox?after=FIRST", pageURL("https://example.com/outbox", firstPage))
+
+	// A query the id already has is kept, and the cursor is escaped
+	assert.Equal(t, "https://example.com/outbox?after=a%26b%3Dc&type=Create", pageURL("https://example.com/outbox?type=Create", "a&b=c"))
+
+	// An `after` the id already has is replaced, never repeated
+	assert.Equal(t, "https://example.com/outbox?after=NEXT", pageURL("https://example.com/outbox?after=OLD", "NEXT"))
+
+	// A fragment stays behind the query
+	assert.Equal(t, "https://example.com/outbox?after=FIRST#top", pageURL("https://example.com/outbox#top", firstPage))
+
+	// An id that does not parse is extended as text
+	assert.Equal(t, "https://example.com/%zz?after=a%26b", pageURL("https://example.com/%zz", "a&b"))
+	assert.Equal(t, "https://example.com/%zz?x=1&after=FIRST", pageURL("https://example.com/%zz?x=1", firstPage))
+}
+
+// TestServe_NegativeCount confirms that a count below zero is served as an empty collection,
+// and never as a negative `totalItems`
+func TestServe_NegativeCount(t *testing.T) {
+
+	request, recorder := newContext("https://example.com/outbox")
+	require.NoError(t, Serve(recorder, request, "https://example.com/outbox", counter(-5), iterator(makeActivities(3, false))))
+
+	body := decodeBody(t, recorder)
+	assert.EqualValues(t, 0, body[vocab.PropertyTotalItems])
+	assert.NotContains(t, body, vocab.PropertyOrderedItems)
+	assert.NotContains(t, body, vocab.PropertyFirst)
+}
+
 /******************************************
  * Test Helpers
  ******************************************/

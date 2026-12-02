@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal"
@@ -75,6 +76,9 @@ func serveOrderedCollection(writer http.ResponseWriter, request *http.Request, c
 	if err != nil {
 		return derp.Wrap(err, location, "Unable to count activities in outbox storage")
 	}
+
+	// RULE: `totalItems` is never negative, so a count below zero is an empty collection
+	totalItems = max(totalItems, 0)
 
 	result := mapof.Any{
 		vocab.AtContext:          vocab.ContextTypeActivityStreams,
@@ -147,7 +151,21 @@ func serveOrderedCollectionPage(writer http.ResponseWriter, request *http.Reques
 // pageURL returns the address of the page that follows the given item. The cursor is an
 // item's id, which is a URL of its own, so it is escaped.
 func pageURL(collectionID string, after string) string {
-	return collectionID + "?after=" + url.QueryEscape(after)
+
+	parsed, err := url.Parse(collectionID)
+
+	// An id that does not parse is extended as text, behind whatever query it seems to have
+	if err != nil {
+		separator := iif(strings.Contains(collectionID, "?"), "&", "?")
+		return collectionID + separator + "after=" + url.QueryEscape(after)
+	}
+
+	// Set the cursor beside the query the id already has, replacing any earlier cursor
+	query := parsed.Query()
+	query.Set("after", after)
+	parsed.RawQuery = query.Encode()
+
+	return parsed.String()
 }
 
 // getItems retrieves all items from the collection after the provided "lastID".
