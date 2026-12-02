@@ -112,7 +112,18 @@ func (document Document) HasDimensions() bool {
 // one with a media type that begins with "image/"
 func (document Document) FirstImageAttachment() Image {
 
-	for attachment := range document.Attachment().Range() {
+	for index, attachment := range document.Attachment().RangeWithIndex() {
+
+		// RULE: The attachments come from another server, so only the first few are examined
+		if index >= maxImageAttachments {
+			break
+		}
+
+		// RULE: An attachment written as a bare URL is skipped, because reading it would load it
+		if !attachment.IsMap() {
+			continue
+		}
+
 		mediaType, _, _ := mime.ParseMediaType(attachment.MediaType()) // nolint:scopeguard c'mon man. scoping this below will make the one line WAAAAY too long
 
 		if strings.HasPrefix(mediaType, "image/") {
@@ -162,7 +173,7 @@ func (document Document) SummaryWithTagLinks() string {
 		return ""
 	}
 
-	links := document.tagLinks()
+	tags := newTagNode(document.tagLinks())
 
 	// Walk the summary once. Text that has been written is never searched again, so a tag
 	// cannot match inside a link, and every step moves forward.
@@ -171,7 +182,7 @@ func (document Document) SummaryWithTagLinks() string {
 
 	for position := 0; position < len(summary); {
 
-		link, matchLength := longestTagLink(summary[position:], links)
+		link, matchLength := tags.longestMatch(summary, position)
 
 		// No tag begins here, so step over one character
 		if matchLength == 0 {
@@ -199,22 +210,40 @@ type tagLink struct {
 	anchor string // The finished HTML link, already escaped
 }
 
-// tagLinks returns a link for each of the document's tags that has a name and a web address
+// tagNode is one character of a tag's name, in the tree of names that SummaryWithTagLinks searches
+type tagNode struct {
+	children map[rune]*tagNode // The characters that follow this one, each in its folded case
+	link     tagLink           // The tag whose name ends here, if one does
+}
+
+// tagLinks returns a link for each of the document's first maxLinkedTags tags that is an
+// object with a name and a web address
 func (document Document) tagLinks() []tagLink {
 
 	result := make([]tagLink, 0)
 
-	for tag := range document.Tag().Range() {
+	for index, tag := range document.Tag().RangeWithIndex() {
 
-		// RULE: The tags come from another server, so only the first few are searched for
-		if len(result) >= maxLinkedTags {
+		// RULE: The tags come from another server, so only the first few are examined
+		if index >= maxLinkedTags {
 			break
 		}
 
+		// RULE: A tag written as a bare URL is skipped, because reading it would load it
+		if !tag.IsMap() {
+			continue
+		}
+
 		name := tag.Name()
+
+		// RULE: A name is searched for at every word of the summary, so a long one is skipped
+		if (name == "") || (len(name) > maxTagNameLength) {
+			continue
+		}
+
 		href := tag.Href()
 
-		if (name == "") || !isWebAddress(href) {
+		if !isWebAddress(href) {
 			continue
 		}
 
@@ -244,64 +273,144 @@ func isWebAddress(value string) bool {
 	return parsed.Host != ""
 }
 
-// longestTagLink returns the link whose name begins the text, in any letter case, and the number
-// of bytes of text it matched. When several match, the longest wins. It returns zero for no match.
-func longestTagLink(text string, links []tagLink) (tagLink, int) {
+// newTagNode returns the root of a tree that holds the name of every link, one character to a
+// node. When two links have the same name, the first is kept.
+func newTagNode(links []tagLink) *tagNode {
+
+	root := &tagNode{}
+
+	for _, link := range links {
+
+		node := root
+
+		for _, character := range link.name {
+
+			character = foldRune(character)
+			child := node.children[character]
+
+			if child == nil {
+				child = &tagNode{}
+
+				if node.children == nil {
+					node.children = make(map[rune]*tagNode)
+				}
+
+				node.children[character] = child
+			}
+
+			node = child
+		}
+
+		if node.link.name == "" {
+			node.link = link
+		}
+	}
+
+	return root
+}
+
+// longestMatch returns the link whose name stands alone at this position in the text, in any
+// letter case, and the number of bytes it matched. It returns zero for no match.
+func (root *tagNode) longestMatch(text string, start int) (tagLink, int) {
 
 	var result tagLink
 	longest := 0
 
-	for _, link := range links {
-		if matchLength := foldedPrefixLength(text, link.name); matchLength > longest {
-			result = link
-			longest = matchLength
+	// RULE: A tag never begins inside a word
+	if !isTagStart(text, start) {
+		return result, 0
+	}
+
+	// Follow the text down the tree, one character at a time. A step costs the same however
+	// many tags there are, and no walk is longer than the longest name.
+	node := root
+
+	for position := start; position < len(text); {
+
+		character, size := utf8.DecodeRuneInString(text[position:])
+		node = node.children[foldRune(character)]
+
+		if node == nil {
+			break
+		}
+
+		// Two cases of a letter can take a different number of bytes, so the length is
+		// counted in the text and never taken from the name.
+		position += size
+
+		// RULE: A name matches only where a tag would end, so "#go" is not found in "#golang"
+		if (node.link.name != "") && isTagEnd(text, position) {
+			result = node.link
+			longest = position - start
 		}
 	}
 
 	return result, longest
 }
 
-// foldedPrefixLength returns the number of bytes at the start of the text that equal the prefix
-// when letter case is ignored, or zero if the text does not begin with it
-func foldedPrefixLength(text string, prefix string) int {
+// foldRune returns the one character that stands for every case of a letter, so that two
+// cases of the same letter fold to the same value
+func foldRune(character rune) rune {
 
-	position := 0
+	result := character
 
-	// Compare one character at a time. Two cases of a letter can take a different number of
-	// bytes, so the length is counted in the text and never taken from the prefix.
-	for _, expected := range prefix {
-
-		if position >= len(text) {
-			return 0
-		}
-
-		actual, size := utf8.DecodeRuneInString(text[position:])
-
-		if !equalFoldRune(actual, expected) {
-			return 0
-		}
-
-		position += size
+	// SimpleFold steps through every case of a letter and then returns to the start
+	for folded := unicode.SimpleFold(character); folded != character; folded = unicode.SimpleFold(folded) {
+		result = min(result, folded)
 	}
 
-	return position
+	return result
 }
 
-// equalFoldRune returns TRUE if two characters are the same letter in any case
-func equalFoldRune(first rune, second rune) bool {
+// isTagStart returns TRUE if a tag may begin at this position in the text: at the start of the
+// text, or after a character that is not a letter, a digit, or an underscore
+func isTagStart(text string, position int) bool {
 
-	if first == second {
+	if position == 0 {
 		return true
 	}
 
-	// SimpleFold steps through every case of a letter and then returns to the start
-	for folded := unicode.SimpleFold(first); folded != first; folded = unicode.SimpleFold(folded) {
-		if folded == second {
-			return true
-		}
+	previous, _ := utf8.DecodeLastRuneInString(text[:position])
+
+	if previous == '_' {
+		return false
 	}
 
-	return false
+	if unicode.IsLetter(previous) {
+		return false
+	}
+
+	return !unicode.IsDigit(previous)
+}
+
+// isTagEnd returns TRUE if a tag may end at this position in the text: at the end of the text,
+// before a hard terminator, or before a soft terminator that ends its word
+func isTagEnd(text string, position int) bool {
+
+	if position >= len(text) {
+		return true
+	}
+
+	next, size := utf8.DecodeRuneInString(text[position:])
+
+	if strings.ContainsRune(tagHardTerminators, next) {
+		return true
+	}
+
+	if !strings.ContainsRune(tagSoftTerminators, next) {
+		return false
+	}
+
+	// A soft terminator, such as a period, ends a tag only when it is the last character of the word
+	position += size
+
+	if position >= len(text) {
+		return true
+	}
+
+	following, _ := utf8.DecodeRuneInString(text[position:])
+
+	return strings.ContainsRune(tagWhitespace, following)
 }
 
 /******************************************

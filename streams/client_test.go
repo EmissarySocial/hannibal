@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/benpate/derp"
@@ -49,4 +50,55 @@ func TestTestClient(t *testing.T) {
 
 	require.Nil(t, client.Save(document))
 	require.Nil(t, client.Delete(document.ID()))
+}
+
+// countingClient answers every URL with a Note, and counts the loads it is asked for
+type countingClient struct {
+	loads int
+}
+
+// SetRootClient is a NOOP for this stub
+func (client *countingClient) SetRootClient(_ Client) {}
+
+// Load counts the request, then returns a Note that has this URL as its id
+func (client *countingClient) Load(url string, _ ...any) (Document, error) {
+	client.loads++
+	return NewDocument(map[string]any{"id": url, "type": "Note"}, WithClient(client)), nil
+}
+
+// Save is a NOOP for this stub
+func (client *countingClient) Save(_ Document) error {
+	return nil
+}
+
+// Delete is a NOOP for this stub
+func (client *countingClient) Delete(_ string) error {
+	return nil
+}
+
+// bareURLs returns a list of distinct URLs that a Document would load if it read through them
+func bareURLs(count int) []any {
+
+	result := make([]any, count)
+
+	for index := range result {
+		result[index] = "https://example.com/item/" + strconv.Itoa(index)
+	}
+
+	return result
+}
+
+// TestCountingClient confirms that the stub counts each load, and that its Save and Delete succeed
+func TestCountingClient(t *testing.T) {
+
+	client := &countingClient{}
+	client.SetRootClient(client)
+
+	document, err := client.Load("https://example.com/1")
+
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/1", document.ID())
+	require.Equal(t, 1, client.loads)
+	require.NoError(t, client.Save(document))
+	require.NoError(t, client.Delete(document.ID()))
 }

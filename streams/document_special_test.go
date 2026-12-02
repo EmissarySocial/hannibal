@@ -3,6 +3,7 @@ package streams
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -600,4 +601,155 @@ func TestDocument_HTTPHeader(t *testing.T) {
 	doc.SetHTTPHeader(header)
 
 	assert.Equal(t, vocab.ContentTypeActivityPub, doc.HTTPHeader().Get("Content-Type"))
+}
+
+// TestDocument_FirstImageAttachment_BareURLs confirms that attachments written as bare URLs are
+// skipped, so that a long list of them loads nothing
+func TestDocument_FirstImageAttachment_BareURLs(t *testing.T) {
+
+	client := &countingClient{}
+
+	doc := NewDocument(map[string]any{vocab.PropertyAttachment: bareURLs(5000)}, WithClient(client))
+
+	require.True(t, doc.FirstImageAttachment().IsNil())
+	require.True(t, doc.IconOrImage().IsNil())
+	require.True(t, doc.ImageOrIcon().IsNil())
+	require.Zero(t, client.loads)
+}
+
+// TestDocument_FirstImageAttachment_Limit confirms that only the first few attachments are examined
+func TestDocument_FirstImageAttachment_Limit(t *testing.T) {
+
+	image := map[string]any{vocab.PropertyMediaType: "image/png", vocab.PropertyURL: "https://example.com/pic.png"}
+	other := map[string]any{vocab.PropertyMediaType: "application/pdf", vocab.PropertyURL: "https://example.com/doc.pdf"}
+
+	attachments := make([]any, 0, maxImageAttachments+1)
+
+	for range maxImageAttachments - 1 {
+		attachments = append(attachments, other)
+	}
+
+	// The last attachment inside the limit is found
+	doc := NewDocument(map[string]any{vocab.PropertyAttachment: append(attachments, image)})
+	require.Equal(t, "https://example.com/pic.png", doc.FirstImageAttachment().URL())
+
+	// The first attachment past the limit is not
+	doc = NewDocument(map[string]any{vocab.PropertyAttachment: append(attachments, other, image)})
+	require.True(t, doc.FirstImageAttachment().IsNil())
+}
+
+// TestDocument_SummaryWithTagLinks_NameLength confirms that a tag whose name is longer than
+// maxTagNameLength is left as text
+func TestDocument_SummaryWithTagLinks_NameLength(t *testing.T) {
+
+	// A name of the longest length is linked
+	longest := "#" + strings.Repeat("a", maxTagNameLength-1)
+	doc := tagLinkDocument("see "+longest, longest, "https://example.com/t")
+	require.Equal(t, `see <a href="https://example.com/t" target="_blank">`+longest+`</a>`, doc.SummaryWithTagLinks())
+
+	// One more byte, and it is not
+	tooLong := longest + "a"
+	doc = tagLinkDocument("see "+tooLong, tooLong, "https://example.com/t")
+	require.Equal(t, "see "+tooLong, doc.SummaryWithTagLinks())
+}
+
+// TestDocument_SummaryWithTagLinks_HostileInput confirms that a summary and tags built to match
+// as often and as far as possible still give the right answer
+func TestDocument_SummaryWithTagLinks_HostileInput(t *testing.T) {
+
+	summary := strings.Repeat("a ", 2000)
+	namesAndHrefs := make([]string, 0, 2*maxLinkedTags)
+
+	for index := range maxLinkedTags - 1 {
+		namesAndHrefs = append(namesAndHrefs, strings.Repeat("a ", 120)+"b"+strconv.Itoa(index), "https://example.com/t")
+	}
+
+	// Nothing matches, because every name ends in a letter that the summary does not have
+	doc := tagLinkDocument(summary, namesAndHrefs...)
+	require.Equal(t, summary, doc.SummaryWithTagLinks())
+
+	// One more tag does match, at every word
+	doc = tagLinkDocument(summary, append(namesAndHrefs, "a", "https://example.com/a")...)
+	require.Equal(t, strings.Repeat(`<a href="https://example.com/a" target="_blank">a</a> `, 2000), doc.SummaryWithTagLinks())
+}
+
+// TestDocument_SummaryWithTagLinks_BareURLTags confirms that tags written as bare URLs are
+// skipped, so that a long list of them loads nothing
+func TestDocument_SummaryWithTagLinks_BareURLTags(t *testing.T) {
+
+	client := &countingClient{}
+
+	doc := NewDocument(map[string]any{
+		vocab.PropertySummary: "hello #tag",
+		vocab.PropertyTag:     bareURLs(5000),
+	}, WithClient(client))
+
+	require.Equal(t, "hello #tag", doc.SummaryWithTagLinks())
+	require.Zero(t, client.loads)
+}
+
+// TestDocument_SummaryWithTagLinks_LimitCountsEveryTag confirms that a tag that cannot be linked
+// still counts toward the limit
+func TestDocument_SummaryWithTagLinks_LimitCountsEveryTag(t *testing.T) {
+
+	// Every one of these is refused, because it has no address
+	namesAndHrefs := make([]string, 0, 2*(maxLinkedTags+1))
+
+	for index := range maxLinkedTags {
+		namesAndHrefs = append(namesAndHrefs, "#filler"+strconv.Itoa(index)+"x", "")
+	}
+
+	namesAndHrefs = append(namesAndHrefs, "#last", "https://example.com/last")
+
+	doc := tagLinkDocument("#filler0x then #last", namesAndHrefs...)
+	require.Equal(t, "#filler0x then #last", doc.SummaryWithTagLinks())
+
+	// The same tag inside the limit is linked
+	doc = tagLinkDocument("#filler0x then #last", namesAndHrefs[2:]...)
+	require.Equal(t, `#filler0x then <a href="https://example.com/last" target="_blank">#last</a>`, doc.SummaryWithTagLinks())
+}
+
+// TestDocument_SummaryWithTagLinks_WordBoundary confirms that a tag is linked only where it
+// stands alone, and never inside a longer word or a longer tag
+func TestDocument_SummaryWithTagLinks_WordBoundary(t *testing.T) {
+
+	doc := tagLinkDocument("I like #golang and java", "#go", "https://example.com/go", "a", "https://example.com/a")
+	require.Equal(t, "I like #golang and java", doc.SummaryWithTagLinks())
+
+	link := `<a href="https://example.com/go" target="_blank">#go</a>`
+
+	check := func(summary string, expected string) {
+		t.Helper()
+		doc := tagLinkDocument(summary, "#go", "https://example.com/go")
+		require.Equal(t, expected, doc.SummaryWithTagLinks(), "summary: %s", summary)
+	}
+
+	// The tag stands alone
+	check("#go", link)
+	check("I like #go", "I like "+link)
+	check("#go, then rust", link+", then rust")
+	check("(#go)", "("+link+")")
+	check("#go!", link+"!")
+	check("#go-getter", link+"-getter")
+	check("#go#rust", link+"#rust")
+	check("#go's", link+"&#39;s")
+	check("-#go", "-"+link)
+
+	// A period, colon, or slash ends a tag only when it ends the word
+	check("#go.", link+".")
+	check("#go. Next", link+". Next")
+	check("#go: yes", link+": yes")
+	check("#go/ rust", link+"/ rust")
+	check("#go.lang", "#go.lang")
+	check("#go/rust", "#go/rust")
+
+	// A letter, a digit, or an underscore on either side means it is part of something longer
+	check("#golang", "#golang")
+	check("#go2", "#go2")
+	check("#go_lang", "#go_lang")
+	check("#goé", "#goé")
+	check("x#go", "x#go")
+	check("2#go", "2#go")
+	check("_#go", "_#go")
+	check("é#go", "é#go")
 }
