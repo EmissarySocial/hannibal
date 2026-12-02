@@ -262,24 +262,37 @@ func TestHTTPSig_Signature(t *testing.T) {
 	// The activity names another actor, as a post that a relay forwards does
 	activity := actorDocument("https://example.com/users/alice")
 
-	signature, result := v.Signature(request, &activity)
+	signature, result := v.Signature(request)
 	require.Equal(t, ResultValid, result)
 	require.Equal(t, relayID, signature.ActorID())
 	require.Equal(t, ResultInvalid, v.Validate(request, &activity))
 
 	// When the signer is the actor, both agree
 	own := actorDocument(relayID)
-	_, result = v.Signature(request, &own)
+	_, result = v.Signature(request)
 	require.Equal(t, ResultValid, result)
 	require.Equal(t, ResultValid, v.Validate(request, &own))
 
 	// A request that cannot be verified names no signer
 	failing := func(string) (string, error) { return "", derp.NotFound("test", "Key not found") }
-	signature, result = NewHTTPSig(failing).Signature(request, &activity)
+	signature, result = NewHTTPSig(failing).Signature(request)
 	require.Equal(t, ResultUnknown, result)
 	require.Empty(t, signature.ActorID())
 }
 
+// TestHTTPSig_Signature_RequiresKeyFinder confirms that Signature refuses every request when the
+// validator has no key finder, because the default finder lets the activity's actor name the signer
+func TestHTTPSig_Signature_RequiresKeyFinder(t *testing.T) {
+
+	request, keyFinder := signedRequestForActor(t, "https://relay.example.com/actor#main-key")
+
+	require.False(t, NewHTTPSig(nil).HasKeyFinder())
+	require.True(t, NewHTTPSig(keyFinder).HasKeyFinder())
+
+	signature, result := NewHTTPSig(nil).Signature(request)
+	require.Equal(t, ResultInvalid, result)
+	require.Empty(t, signature.ActorID())
+}
 
 // TestHTTPSig_KeyOwner confirms that a key whose ID has no fragment is signed for by the owner
 // its document names, and only when that owner is on the key's own origin
@@ -294,6 +307,37 @@ func TestHTTPSig_KeyOwner(t *testing.T) {
 	owner := func(result string) sigs.VerifierOption {
 		return sigs.WithKeyOwner(func(string) (string, error) { return result, nil })
 	}
+
+	// With no owner finder, the signer is the key's own ID, which is no actor
+	require.Equal(t, ResultInvalid, NewHTTPSig(keyFinder).Validate(request, &activity))
+
+	// The owner on the key's origin is the signer
+	v := NewHTTPSig(keyFinder, owner(actorID))
+	signature, result := v.Signature(request)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, actorID, signature.ActorID())
+	require.Equal(t, ResultValid, v.Validate(request, &activity))
+
+	// An owner on another origin is ignored, so a key cannot sign for an actor elsewhere
+	victim := actorDocument("https://victim.example.com/users/bob")
+	v = NewHTTPSig(keyFinder, owner("https://victim.example.com/users/bob"))
+	signature, result = v.Signature(request)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, keyID, signature.ActorID())
+	require.Equal(t, ResultInvalid, v.Validate(request, &victim))
+
+	// An owner that cannot be read is ignored too
+	failing := sigs.WithKeyOwner(func(string) (string, error) { return "", derp.NotFound("test", "No owner") })
+	require.Equal(t, ResultInvalid, NewHTTPSig(keyFinder, failing).Validate(request, &activity))
+
+	// A key ID with a fragment never asks, so its owner cannot be replaced
+	fragmentRequest, fragmentFinder := signedRequestForActor(t, actorID+"#main-key")
+	v = NewHTTPSig(fragmentFinder, owner("https://gts.example.com/users/mallory"))
+	signature, result = v.Signature(fragmentRequest)
+	require.Equal(t, ResultValid, result)
+	require.Equal(t, actorID, signature.ActorID())
+}
+
 // TestHTTPSig_OptionsReachVerifier confirms that options given to NewHTTPSig are actually forwarded
 // to sigs.Verify, rather than being accepted and quietly dropped.
 func TestHTTPSig_OptionsReachVerifier(t *testing.T) {

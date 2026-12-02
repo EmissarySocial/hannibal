@@ -46,7 +46,16 @@ func (validator HTTPSig) WithOptions(options ...sigs.VerifierOption) HTTPSig {
 // request is signed with a valid key, by the actor that the activity names.
 func (validator HTTPSig) Validate(request *http.Request, activity *streams.Document) Result {
 
-	signature, result := validator.Signature(request, activity)
+	// Try to use the KeyFinder configured in this Validator.
+	keyFinder := validator.keyFinder
+
+	// If none is provided, then use the default KeyFinder, which asks the Actor's own server for
+	// the key. It gets a client of its own, because the activity may carry none.
+	if keyFinder == nil {
+		keyFinder = defaultKeyFinder(activity, streams.NewDefaultClient())
+	}
+
+	signature, result := validator.verify(request, keyFinder)
 
 	if result != ResultValid {
 		return result
@@ -63,21 +72,29 @@ func (validator HTTPSig) Validate(request *http.Request, activity *streams.Docum
 	return ResultValid
 }
 
+// HasKeyFinder returns TRUE if this validator was given a key finder of its own
+func (validator HTTPSig) HasKeyFinder() bool {
+	return validator.keyFinder != nil
+}
+
 // Signature verifies the request's HTTP signature and returns it. It says who signed the
-// request, and does not compare the signer to the actor that the activity names.
-func (validator HTTPSig) Signature(request *http.Request, activity *streams.Document) (sigs.Signature, Result) {
+// request, compares the signer to no one, and refuses every request unless it has a key finder.
+func (validator HTTPSig) Signature(request *http.Request) (sigs.Signature, Result) {
+
+	// RULE: Only a key finder the caller chose. The default finder reads the key from the
+	// activity's actor, so that actor could name any key ID, and with it any signer.
+	if validator.keyFinder == nil {
+		return sigs.Signature{}, ResultInvalid
+	}
+
+	return validator.verify(request, validator.keyFinder)
+}
+
+// verify checks the request's HTTP signature against the key that the finder returns
+func (validator HTTPSig) verify(request *http.Request, keyFinder sigs.PublicKeyFinder) (sigs.Signature, Result) {
 
 	if !sigs.HasSignature(request) {
 		return sigs.Signature{}, ResultUnknown
-	}
-
-	// Try to use the KeyFinder configured in this Validator.
-	keyFinder := validator.keyFinder
-
-	// If none is provided, then use the default KeyFinder, which asks the Actor's own server for
-	// the key. It gets a client of its own, because the activity may carry none.
-	if keyFinder == nil {
-		keyFinder = defaultKeyFinder(activity, streams.NewDefaultClient())
 	}
 
 	// Note whether the key could be found, which is not the same as a signature that is wrong

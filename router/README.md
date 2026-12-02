@@ -70,4 +70,4 @@ if signature.ActorID() == activity.ActorID() {
 }
 ```
 
-`ReceiveSigned` takes the same options, and returns the activity with the verified HTTP signature that delivered it. It refuses an unsigned request, and one whose key cannot be found. The signature says who delivered the activity and nothing about who wrote it, so a forwarded activity is unproven until its author is verified another way, such as an integrity proof ([proof](../proof/)) or a fetch from its origin.
+`ReceiveSigned` takes the same options, and requires one of them to name a key finder: `WithPublicKeyFinder`, or an `HTTPSig` validator built with one. The default finder reads a key from the activity's actor, who is not the signer here, so without a finder of your own it answers a 500. It returns the activity with the verified HTTP signature that delivered it, and refuses an unsigned request, and one whose key cannot be found. The signature says who delivered the activity and nothing about who wrote it, so a forwarded activity is unproven until its author is verified another way, such as an integrity proof ([proof](../proof/)) or a fetch from its origin.

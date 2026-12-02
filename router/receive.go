@@ -52,6 +52,12 @@ func ReceiveSigned(request *http.Request, client streams.Client, options ...Opti
 		return streams.NilDocument(), sigs.Signature{}, derp.Wrap(err, location, "Reading activity")
 	}
 
+	// RULE: The caller says how keys are found. The default finder reads the activity's actor,
+	// who is not the signer here, so it could be made to name any signer.
+	if missingKeyFinder(config.Validators) {
+		return streams.NilDocument(), sigs.Signature{}, derp.Internal(location, "ReceiveSigned requires WithPublicKeyFinder, or an HTTPSig validator that has a key finder")
+	}
+
 	// RULE: Only a verified signature. An unsigned request, and one whose key cannot be found,
 	// are refused, because nothing else here says who delivered the activity.
 	signature, isSigned := verifySignature(request, &activity, config.Validators)
@@ -127,6 +133,19 @@ func validateRequest(request *http.Request, document *streams.Document, validato
 	return false
 }
 
+// missingKeyFinder returns TRUE if the chain's HTTPSig validator has no key finder of its own
+func missingKeyFinder(validators []Validator) bool {
+
+	for _, item := range validators {
+		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
+			return !signatureValidator.HasKeyFinder()
+		}
+	}
+
+	// A chain with no HTTPSig validator is refused by verifySignature
+	return false
+}
+
 // verifySignature runs the validator chain up to its HTTPSig validator, and returns the
 // signature that validator verifies. Validators after it are not consulted.
 func verifySignature(request *http.Request, activity *streams.Document, validators []Validator) (sigs.Signature, bool) {
@@ -135,7 +154,7 @@ func verifySignature(request *http.Request, activity *streams.Document, validato
 
 		// The HTTPSig validator decides. It carries the key finder and the verifier options.
 		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
-			signature, result := signatureValidator.Signature(request, activity)
+			signature, result := signatureValidator.Signature(request)
 			return signature, result == validator.ResultValid
 		}
 

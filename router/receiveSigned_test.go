@@ -123,6 +123,27 @@ func TestReceiveSigned_Refuses(t *testing.T) {
 	})
 }
 
+// TestReceiveSigned_RequiresKeyFinder confirms that a caller who names no key finder gets an
+// error of its own, and never the default finder, which reads the key from the activity's actor
+func TestReceiveSigned_RequiresKeyFinder(t *testing.T) {
+
+	for name, options := range map[string][]Option{
+		"NoOptions":         {},
+		"OnlyBodySize":      {WithMaxBodySize(1 << 20)},
+		"ValidatorNoFinder": {WithValidators(validator.NewHTTPSig(nil))},
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			request, _ := signedActivity(t, relayActorID, forwardedCreate)
+			activity, signature, err := ReceiveSigned(request, streams.NewNilClient(), options...)
+
+			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+			require.True(t, activity.IsNil())
+			require.Empty(t, signature.ActorID())
+		})
+	}
+}
+
 // TestReceiveSigned_ValidatorsAroundTheSignature confirms that a validator ahead of HTTPSig may
 // refuse a request but cannot vouch for one, and that a validator after it is never asked
 func TestReceiveSigned_ValidatorsAroundTheSignature(t *testing.T) {
