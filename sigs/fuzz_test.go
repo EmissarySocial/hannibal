@@ -69,6 +69,8 @@ func FuzzVerifyDigest(f *testing.F) {
 	f.Add("sha512=" + realSHA512)
 	f.Add("MD5=x, SHA-256=" + realSHA256)
 	f.Add("SHA-256=" + realSHA256 + ",SHA-512=wrong")
+	f.Add(strings.Repeat("SHA-256="+realSHA256+",", 64))
+	f.Add(strings.Repeat(",", 64))
 
 	f.Fuzz(func(t *testing.T, digestHeader string) {
 

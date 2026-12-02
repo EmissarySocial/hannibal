@@ -84,9 +84,16 @@ func verifyDigest(request *http.Request, maxBytes int64, allowedHashes ...crypto
 		return nil
 	}
 
+	// RULE: A header may list only a few values, so a sender cannot make this loop long
+	if strings.Count(digestHeader, ",") >= maximumDigestValues {
+		return derp.Forbidden(location, "Digest header lists too many values", maximumDigestValues)
+	}
+
 	// Process the digest header into separate values
 	headerValues := strings.Split(digestHeader, ",")
 	atLeastOneAlgorithmMatches := false
+
+	computed := make(map[crypto.Hash]string, 2)
 
 	for _, headerValue := range headerValues {
 
@@ -101,18 +108,21 @@ func verifyDigest(request *http.Request, maxBytes int64, allowedHashes ...crypto
 			continue
 		}
 
-		// Additional trace values that helped isolate a bug in the digest algorithm
-		log.Trace().Msg("Validating Digest: " + digestAlgorithm + "=" + digestValue)
-		log.Trace().Msg(headerValue)
-		log.Trace().Msg(digestValue)
-		log.Trace().Msg(fn(body))
+		// Hash the body once for each algorithm, however often the header names it
+		hash := getHashByName(digestAlgorithm)
+		bodyDigest, isComputed := computed[hash]
+
+		if !isComputed {
+			bodyDigest = fn(body)
+			computed[hash] = bodyDigest
+		}
 
 		// If the values match, then success!
-		if digestValue == fn(body) {
+		if digestValue == bodyDigest {
 			log.Trace().Msg("Hannibal sigs: VerifyDigest: Valid Digest Found. Algorithm: " + digestAlgorithm)
 
 			// Verify that this algorithm is in the list of allowed hashes
-			if hash := getHashByName(digestAlgorithm); slice.Contains(allowedHashes, hash) {
+			if slice.Contains(allowedHashes, hash) {
 				atLeastOneAlgorithmMatches = true
 			}
 			continue

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,4 +142,61 @@ func TestDigestFuncs_KnownVectors(t *testing.T) {
 
 	// Empty input has a well-known SHA-256 digest.
 	require.Equal(t, "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", DigestSHA256([]byte("")))
+}
+
+// TestVerifyDigest_RepeatedValues confirms that a value repeated up to the limit is judged
+// the same as that value written once
+func TestVerifyDigest_RepeatedValues(t *testing.T) {
+
+	const body = `{"hello":"world"}`
+
+	// verify returns the answer for a header of one value, written `count` times
+	verify := func(value string, count int) error {
+		request := newDigestRequest(t, body)
+		request.Header.Set(FieldDigest, strings.TrimSuffix(strings.Repeat(value+", ", count), ", "))
+		return VerifyDigest(request, crypto.SHA256, crypto.SHA512)
+	}
+
+	for name, value := range map[string]string{
+		"MatchingSHA256": "SHA-256=" + DigestSHA256([]byte(body)),
+		"MatchingSHA512": "sha-512=" + DigestSHA512([]byte(body)),
+		"Mismatch":       "SHA-256=" + DigestSHA256([]byte("another body")),
+		"Unknown":        "MD5=ignored",
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			once := verify(value, 1)
+
+			for count := 2; count <= maximumDigestValues; count++ {
+				require.Equal(t, derp.ErrorCode(once), derp.ErrorCode(verify(value, count)), "%d values", count)
+			}
+		})
+	}
+
+	// Two algorithms in one header are each computed, and each must match
+	both := "SHA-256=" + DigestSHA256([]byte(body)) + ",SHA-512=" + DigestSHA512([]byte(body))
+	request := newDigestRequest(t, body)
+	request.Header.Set(FieldDigest, both+","+both)
+	require.NoError(t, VerifyDigest(request, crypto.SHA512))
+}
+
+// TestVerifyDigest_TooManyValues confirms that a header with more values than the limit is
+// refused, even when every value matches the body
+func TestVerifyDigest_TooManyValues(t *testing.T) {
+
+	const body = `{"hello":"world"}`
+	valid := "SHA-256=" + DigestSHA256([]byte(body))
+
+	atLimit := newDigestRequest(t, body)
+	atLimit.Header.Set(FieldDigest, strings.TrimSuffix(strings.Repeat(valid+",", maximumDigestValues), ","))
+	require.NoError(t, VerifyDigest(atLimit, crypto.SHA256))
+
+	overLimit := newDigestRequest(t, body)
+	overLimit.Header.Set(FieldDigest, strings.TrimSuffix(strings.Repeat(valid+",", maximumDigestValues+1), ","))
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(VerifyDigest(overLimit, crypto.SHA256)))
+
+	// Empty values count too, so commas alone cannot hide a long header
+	commas := newDigestRequest(t, body)
+	commas.Header.Set(FieldDigest, valid+strings.Repeat(",", maximumDigestValues))
+	require.Equal(t, http.StatusForbidden, derp.ErrorCode(VerifyDigest(commas, crypto.SHA256)))
 }

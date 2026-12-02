@@ -47,3 +47,6 @@ const Algorithm_HMAC_SHA512 = "hmac-sha512"
 
 // Algorithm_ECDSA_SHA512 is the "ecdsa-sha512" signature algorithm.
 const Algorithm_ECDSA_SHA512 = "ecdsa-sha512"
+
+// maximumDigestValues is the most values that one Digest header may list
+const maximumDigestValues = 8
