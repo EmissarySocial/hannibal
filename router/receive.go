@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -31,7 +32,7 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 	// Validate the activity using injected Validators
 	if isValid := validateRequest(request, &activity, config.Validators); !isValid {
 		log.Trace().Msg("Hannibal Router: Received activity is not valid")
-		return streams.NilDocument(), derp.Unauthorized(location, "Cannot validate received activity", activity.Value())
+		return streams.NilDocument(), derp.Unauthorized(location, "Cannot validate received activity", activity.ID(), activity.ActorID())
 	}
 
 	// Return the parsed activity to the caller (vöïlä!)
@@ -81,6 +82,14 @@ func readActivity(request *http.Request, client streams.Client, config ReceiveCo
 	body, err := re.ReadRequestBody(request, config.MaxBodySize)
 
 	if err != nil {
+
+		// A body over the limit is the sender's mistake, which `re` reports as a 500
+		var tooLarge *http.MaxBytesError
+
+		if errors.As(err, &tooLarge) {
+			return streams.NilDocument(), derp.Wrap(err, location, "Request body is too large", derp.WithCode(http.StatusRequestEntityTooLarge))
+		}
+
 		return streams.NilDocument(), derp.Wrap(err, location, "Unable to read body from request")
 	}
 
@@ -92,6 +101,12 @@ func readActivity(request *http.Request, client streams.Client, config ReceiveCo
 	// generic 500 -- turning any empty/junk POST from a crawler or fuzzer into an internal error.
 	if err := json.Unmarshal(body, &activity); err != nil {
 		return streams.NilDocument(), derp.Wrap(err, location, "Error unmarshalling JSON body into ActivityPub activity", derp.WithBadRequest())
+	}
+
+	// RULE: An activity is a JSON object. Every read of a bare URL loads it again, so the
+	// document that is validated need not be the one that is handled.
+	if !activity.IsMap() {
+		return streams.NilDocument(), derp.BadRequest(location, "Activity must be a JSON object")
 	}
 
 	// Log the request
@@ -137,7 +152,7 @@ func validateRequest(request *http.Request, document *streams.Document, validato
 func missingKeyFinder(validators []Validator) bool {
 
 	for _, item := range validators {
-		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
+		if signatureValidator, isSignatureValidator := asHTTPSig(item); isSignatureValidator {
 			return !signatureValidator.HasKeyFinder()
 		}
 	}
@@ -153,7 +168,7 @@ func verifySignature(request *http.Request, activity *streams.Document, validato
 	for _, item := range validators {
 
 		// The HTTPSig validator decides. It carries the key finder and the verifier options.
-		if signatureValidator, isSignatureValidator := item.(validator.HTTPSig); isSignatureValidator {
+		if signatureValidator, isSignatureValidator := asHTTPSig(item); isSignatureValidator {
 			signature, result := signatureValidator.Signature(request)
 			return signature, result == validator.ResultValid
 		}

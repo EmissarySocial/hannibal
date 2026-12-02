@@ -52,9 +52,11 @@ myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 
 `ReceiveRequest(request, client, options...)` reads the request body, parses it into a `streams.Document`, and runs the validator chain before returning. Options let you tune it:
 
-- `WithValidators(...)` — replace the validator chain (defaults to HTTP Signature verification). See [validator](../validator/) for the available checks.
+- `WithValidators(...)` — replace the validator chain (defaults to HTTP Signature verification). See [validator](../validator/) for the available checks. An `HTTPSig` validator may be passed as a value or as a pointer, and the one you pass is never changed.
 - `WithPublicKeyFinder(...)` — supply the key finder used to verify signatures.
 - `WithMaxBodySize(bytes)` — cap the request body size.
+
+The activity must be a JSON object. A body that is a string, a list, or any other JSON value answers a 400, and so does a body that is not JSON. A body over the size limit answers a 413, and an activity that no validator accepts answers a 401.
 
 ### When the sender is not the author
 

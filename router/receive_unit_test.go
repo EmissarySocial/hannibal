@@ -1,6 +1,9 @@
 package router
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -134,6 +137,62 @@ func TestReceiveRequest_BadJSON(t *testing.T) {
 	check("malformed json", `{"@#$%"}`)
 }
 
+// notAnObject lists request bodies that are valid JSON and are not an activity
+var notAnObject = map[string]string{
+	"String": `"https://example.com/activities/1"`,
+	"List":   `[{"type":"Delete","actor":"https://example.com/users/alice","object":"https://example.com/notes/1"}]`,
+	"Number": `7`,
+	"Null":   `null`,
+	"True":   `true`,
+}
+
+// TestReceiveRequest_NotAnObject confirms that a body that is not a JSON object is refused
+// as a 400 before anything is loaded, so that what is validated is what is handled
+func TestReceiveRequest_NotAnObject(t *testing.T) {
+
+	for name, body := range notAnObject {
+		t.Run(name, func(t *testing.T) {
+
+			client := &countingClient{}
+
+			// The default chain, whose DeletedObject validator reads the activity
+			activity, err := ReceiveRequest(newActivityRequest(body), client)
+
+			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+			require.True(t, activity.IsNil())
+			require.Empty(t, client.loaded, "an unauthenticated body must not choose a URL to load")
+		})
+	}
+}
+
+// TestReceiveRequest_BodyTooLarge confirms that a body over the limit is the sender's
+// mistake, and answers 413
+func TestReceiveRequest_BodyTooLarge(t *testing.T) {
+
+	activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), streams.NewNilClient(),
+		WithValidators(stubValidator{validator.ResultValid}), WithMaxBodySize(16))
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, derp.ErrorCode(err))
+	require.True(t, activity.IsNil())
+}
+
+// TestReceiveRequest_UnauthorizedNamesTheActivity confirms that the 401 names the activity by
+// its id and actor, and reports none of its body
+func TestReceiveRequest_UnauthorizedNamesTheActivity(t *testing.T) {
+
+	const body = `{"id":"https://example.com/activities/1","type":"Create","actor":"https://example.com/users/alice","bto":["https://example.com/users/SECRET-BTO"],"object":{"type":"Note","content":"BODY-MARKER"}}`
+
+	_, err := ReceiveRequest(newActivityRequest(body), streams.NewNilClient(),
+		WithValidators(stubValidator{validator.ResultInvalid}))
+
+	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
+
+	reported := errorText(t, err)
+	require.NotContains(t, reported, "BODY-MARKER")
+	require.NotContains(t, reported, "SECRET-BTO")
+	require.Equal(t, []any{"https://example.com/activities/1", "https://example.com/users/alice"}, derp.Details(err))
+}
+
 /******************************************
  * ReceiveAndHandle -- the combined path
  ******************************************/
@@ -204,6 +263,51 @@ func newActivityRequest(body string) *http.Request {
 	request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", strings.NewReader(body))
 	request.Header.Set("Content-Type", vocab.ContentTypeActivityPub)
 	return request
+}
+
+// countingClient is a streams.Client that answers every load with a Delete, and records each URL
+type countingClient struct {
+	loaded []string
+}
+
+// Load records the URL, and returns an activity that the DeletedObject validator would read
+func (client *countingClient) Load(url string, _ ...any) (streams.Document, error) {
+
+	client.loaded = append(client.loaded, url)
+
+	return streams.NewDocument(map[string]any{
+		"id":     url,
+		"type":   vocab.ActivityTypeDelete,
+		"actor":  "https://example.com/users/alice",
+		"object": "https://example.com/notes/1",
+	}, streams.WithClient(client)), nil
+}
+
+// Save implements the streams.Client interface, and stores nothing
+func (client *countingClient) Save(streams.Document) error { return nil }
+
+// Delete implements the streams.Client interface, and removes nothing
+func (client *countingClient) Delete(string) error { return nil }
+
+// SetRootClient implements the streams.Client interface, and keeps no root
+func (client *countingClient) SetRootClient(streams.Client) {}
+
+// errorText returns every form in which a reporter writes an error: its message, its JSON,
+// and the details of each error in its chain
+func errorText(t testing.TB, err error) string {
+
+	t.Helper()
+
+	encoded, marshalErr := json.Marshal(err)
+	require.NoError(t, marshalErr)
+
+	result := err.Error() + "\n" + string(encoded)
+
+	for inner := err; inner != nil; inner = errors.Unwrap(inner) {
+		result += "\n" + fmt.Sprintf("%+v", derp.Details(inner))
+	}
+
+	return result
 }
 
 // stubError is a minimal error type for tests.

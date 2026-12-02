@@ -155,6 +155,88 @@ func TestWithMaxBodySize_ReachesTheVerifier(t *testing.T) {
 	require.Error(t, err, "the default limit still applies")
 }
 
+// TestHTTPSigPointer confirms that an HTTPSig validator passed as a pointer is configured the
+// same as one passed as a value
+func TestHTTPSigPointer(t *testing.T) {
+
+	const actorID = "https://example.com/users/alice"
+	body := `{"type":"Follow","actor":"` + actorID + `","object":"https://example.com/users/bob"}`
+
+	t.Run("KeyFinderIsUsed", func(t *testing.T) {
+
+		request, keyFinder := signedActivity(t, actorID, body)
+		lookups := 0
+
+		countingFinder := func(keyID string) (sigs.PublicKey, error) {
+			lookups++
+			return keyFinder(keyID)
+		}
+
+		signatureValidator := validator.NewHTTPSig(nil)
+
+		_, err := ReceiveRequest(request, streams.NewNilClient(),
+			WithValidators(&signatureValidator),
+			WithPublicKeyFinder(countingFinder),
+		)
+
+		require.NoError(t, err)
+		require.Equal(t, 1, lookups)
+		require.False(t, signatureValidator.HasKeyFinder(), "the caller's validator is not changed")
+	})
+
+	t.Run("BodyLimitApplies", func(t *testing.T) {
+
+		largeBody := `{"type":"Follow","actor":"` + actorID + `","object":"https://example.com/users/bob","summary":"` + strings.Repeat("a", 1<<20) + `"}`
+
+		privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+
+		// Sign by hand: the signer's own Digest step stops at the default limit
+		request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", strings.NewReader(largeBody))
+		sum := sha256.Sum256([]byte(largeBody))
+		request.Header.Set("Digest", "SHA-256="+base64.StdEncoding.EncodeToString(sum[:]))
+
+		fields := []string{sigs.FieldRequestTarget, sigs.FieldHost, sigs.FieldDate}
+		signer := sigs.NewSigner(actorID+"#main-key", privateKey, sigs.SignerFields(fields...))
+		signature, err := signer.MakeSignature(request)
+		require.NoError(t, err)
+		request.Header.Set("Signature", signature.String())
+
+		signatureValidator := validator.NewHTTPSig(func(string) (sigs.PublicKey, error) {
+			return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
+		}, sigs.VerifierFields(fields...))
+
+		_, err = ReceiveRequest(request, streams.NewNilClient(), WithValidators(&signatureValidator), WithMaxBodySize(2<<20))
+		require.NoError(t, err)
+	})
+
+	t.Run("ReceiveSignedRequiresKeyFinder", func(t *testing.T) {
+
+		request, keyFinder := signedActivity(t, relayActorID, forwardedCreate)
+		signatureValidator := validator.NewHTTPSig(nil)
+
+		_, _, err := ReceiveSigned(request, streams.NewNilClient(), WithValidators(&signatureValidator))
+		require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+
+		// With a key finder, the same chain returns the signer
+		_, signature, err := ReceiveSigned(request, streams.NewNilClient(), WithValidators(&signatureValidator), WithPublicKeyFinder(keyFinder))
+		require.NoError(t, err)
+		require.Equal(t, relayActorID, signature.ActorID())
+	})
+
+	t.Run("NilPointerIsTheDefaultValidator", func(t *testing.T) {
+
+		request, keyFinder := signedActivity(t, actorID, body)
+
+		_, err := ReceiveRequest(request, streams.NewNilClient(),
+			WithValidators((*validator.HTTPSig)(nil)),
+			WithPublicKeyFinder(keyFinder),
+		)
+
+		require.NoError(t, err)
+	})
+}
+
 // actorClient is a streams.Client that knows one actor
 type actorClient struct {
 	actorID string

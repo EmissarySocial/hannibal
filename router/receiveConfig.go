@@ -49,7 +49,7 @@ func (config *ReceiveConfig) configureSignatureValidators() {
 
 	for index, item := range config.Validators {
 
-		signatureValidator, isSignatureValidator := item.(validator.HTTPSig)
+		signatureValidator, isSignatureValidator := asHTTPSig(item)
 
 		if !isSignatureValidator {
 			continue
@@ -62,4 +62,26 @@ func (config *ReceiveConfig) configureSignatureValidators() {
 		// RULE: The Digest check reads the same body that ReceiveRequest read, under the same limit
 		config.Validators[index] = signatureValidator.WithOptions(sigs.VerifierMaxBodySize(config.MaxBodySize))
 	}
+}
+
+// asHTTPSig returns a copy of a chain entry that is an HTTPSig validator, passed as a value
+// or as a pointer, and FALSE for any other validator
+func asHTTPSig(item Validator) (validator.HTTPSig, bool) {
+
+	switch typed := item.(type) {
+
+	case validator.HTTPSig:
+		return typed, true
+
+	case *validator.HTTPSig:
+
+		// A nil pointer reads as the zero HTTPSig, which verifies with the default key finder
+		if typed == nil {
+			return validator.HTTPSig{}, true
+		}
+
+		return *typed, true
+	}
+
+	return validator.HTTPSig{}, false
 }

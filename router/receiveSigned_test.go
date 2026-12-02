@@ -216,9 +216,29 @@ func TestReceiveSigned_BadRequests(t *testing.T) {
 	t.Run("TooLarge", func(t *testing.T) {
 		request, keyFinder := signedActivity(t, relayActorID, forwardedCreate)
 		activity, _, err := ReceiveSigned(request, streams.NewNilClient(), WithPublicKeyFinder(keyFinder), WithMaxBodySize(16))
-		require.Error(t, err)
+		require.Equal(t, http.StatusRequestEntityTooLarge, derp.ErrorCode(err))
 		require.True(t, activity.IsNil())
 	})
+}
+
+// TestReceiveSigned_NotAnObject confirms that a correctly signed body that is not a JSON object
+// is refused as a 400 before anything is loaded
+func TestReceiveSigned_NotAnObject(t *testing.T) {
+
+	for name, body := range notAnObject {
+		t.Run(name, func(t *testing.T) {
+
+			client := &countingClient{}
+			request, keyFinder := signedActivity(t, relayActorID, body)
+
+			activity, signature, err := ReceiveSigned(request, client, WithPublicKeyFinder(keyFinder))
+
+			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+			require.True(t, activity.IsNil())
+			require.Empty(t, signature.ActorID())
+			require.Empty(t, client.loaded, "a body must not choose a URL to load")
+		})
+	}
 }
 
 // FuzzReceiveSigned confirms that no body and no Signature header makes ReceiveSigned panic,
@@ -228,6 +248,8 @@ func FuzzReceiveSigned(f *testing.F) {
 	f.Add([]byte(forwardedCreate), `keyId="https://relay.example.com/actor#main-key",headers="(request-target) host date digest",signature="AAAA"`, "")
 	f.Add([]byte(forwardedCreate), "", "")
 	f.Add([]byte(`[]`), `keyId="",algorithm="hs2019",headers="",signature=""`, "SHA-256=AAAA")
+	f.Add([]byte(`"https://example.com/activities/1"`), `keyId="https://relay.example.com/actor#main-key",headers="(request-target) host date digest",signature="AAAA"`, "")
+	f.Add([]byte(`["https://example.com/activities/1"]`), "", "")
 	f.Add([]byte(`{"type":["Accept"],"actor":{"id":7}}`), `keyId="x#y",created=1,expires=0,headers="(created) (expires)",signature="!!"`, "sha-512=")
 	f.Add([]byte(`not json`), `keyId=`, "=")
 	f.Add([]byte{0xff, 0x00}, "\x00", "\x00")
@@ -248,11 +270,15 @@ func FuzzReceiveSigned(f *testing.F) {
 			request.Header["Digest"] = []string{digestHeader}
 		}
 
-		activity, signature, err := ReceiveSigned(request, streams.NewNilClient(), WithPublicKeyFinder(keyFinder))
+		client := &countingClient{}
+		activity, signature, err := ReceiveSigned(request, client, WithPublicKeyFinder(keyFinder))
 
 		// RULE: The fuzzer holds no private key, so every request is refused
 		require.Error(t, err)
 		require.True(t, activity.IsNil())
 		require.Empty(t, signature.ActorID())
+
+		// RULE: A request that is refused has loaded nothing
+		require.Empty(t, client.loaded)
 	})
 }
