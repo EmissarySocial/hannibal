@@ -20,6 +20,12 @@ func (value Map) Get(name string) Value {
 
 // Set returns the value with the given property set
 func (value Map) Set(name string, newValue any) Value {
+
+	// A nil map cannot be written to, so the property goes into a new one
+	if value == nil {
+		value = Map{}
+	}
+
 	value[name] = newValue
 	return value
 }

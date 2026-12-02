@@ -3,6 +3,7 @@ package property
 import (
 	"encoding/json"
 	"math"
+	"reflect"
 	"time"
 
 	"github.com/benpate/rosetta/convert"
@@ -116,6 +117,16 @@ func NewValue(value any) Value {
 
 	case time.Time:
 		return Time(typed)
+	}
+
+	// RULE: A nil pointer is nil, whatever its type. A method called on one may panic.
+	reflected := reflect.ValueOf(value)
+
+	if (reflected.Kind() == reflect.Pointer) && reflected.IsNil() {
+		return Nil{}
+	}
+
+	switch typed := value.(type) {
 
 	// Conversion Interfaces
 	case BoolGetter:
@@ -153,7 +164,12 @@ func NewValue(value any) Value {
 		return Slice(convert.SliceOfAny(value))
 	}
 
-	return Nil{}
+	// A pointer is read as the value it points to, one level deep
+	if reflected.Kind() == reflect.Pointer {
+		reflected = reflected.Elem()
+	}
+
+	return kindValue(reflected)
 }
 
 /******************************************
@@ -244,6 +260,37 @@ func numberValue(value json.Number) Value {
 
 	if fraction, err := value.Float64(); err == nil {
 		return Float(fraction)
+	}
+
+	return Nil{}
+}
+
+// kindValue returns a value whose type is a named string, bool, integer, or float as its
+// underlying kind reads, and Nil for every other kind
+func kindValue(value reflect.Value) Value {
+
+	switch value.Kind() {
+
+	case reflect.String:
+		return String(value.String())
+
+	case reflect.Bool:
+		return Bool(value.Bool())
+
+	case reflect.Float32, reflect.Float64:
+		return Float(value.Float())
+
+	case reflect.Int64:
+		return Int64(value.Int())
+
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32:
+		return Int(value.Int())
+
+	case reflect.Uint8, reflect.Uint16:
+		return Int(value.Uint()) // #nosec G115 -- a uint16 always fits in an int
+
+	case reflect.Uint, reflect.Uint32, reflect.Uint64:
+		return unsignedValue(value.Uint())
 	}
 
 	return Nil{}

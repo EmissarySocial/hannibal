@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestMap exercises the Value contract for a populated Map.
@@ -48,6 +50,25 @@ func TestMap_Set(t *testing.T) {
 	assert.Equal(t, "Alice", result.Get(vocab.PropertyName).Raw())
 	// Set mutates in place, so the original sees the change too.
 	assert.Equal(t, "Alice", value.Get(vocab.PropertyName).Raw())
+}
+
+// TestMap_Set_NilMap confirms that Set on a nil map returns a new map that holds the property,
+// where writing to the nil map would panic
+func TestMap_Set_NilMap(t *testing.T) {
+
+	var value Map
+
+	var result Value
+	require.NotPanics(t, func() { result = value.Set(vocab.PropertyName, "Alice") })
+	assert.Equal(t, Map{vocab.PropertyName: "Alice"}, result)
+
+	// A nil map that arrives through NewValue, as a Document's value does, is set the same way
+	for name, empty := range map[string]any{"map[string]any": map[string]any(nil), "mapof.Any": mapof.Any(nil), "named map": namedMap(nil)} {
+		wrapped := NewValue(empty)
+		require.NotPanics(t, func() { wrapped = wrapped.Set(vocab.PropertyName, "Alice") }, name)
+		assert.Equal(t, Map{vocab.PropertyName: "Alice"}, wrapped, name)
+		assert.Equal(t, "Alice", wrapped.Get(vocab.PropertyName).Raw(), name)
+	}
 }
 
 // TestMap_String confirms String returns the id property rendered as a string.
