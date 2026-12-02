@@ -239,7 +239,7 @@ func oneID(value streams.Document) string {
 		return ""
 	}
 
-	if _, isString := item.Map()[vocab.PropertyID].(string); !isString {
+	if !item.Get(vocab.PropertyID).IsString() {
 		return ""
 	}
 
@@ -250,7 +250,8 @@ func oneID(value streams.Document) string {
 // with an `actor` property never falls back, whatever that property holds.
 func signerOf(document streams.Document) streams.Document {
 
-	// Get, and not Actor, which loads the actor that a bare URL names
+	// Get, and not Actor, which loads the actor that a bare URL names.  The map is read because
+	// no accessor tells a null `actor` from a missing one.
 	if _, exists := document.Map()[vocab.PropertyActor]; exists {
 		return document.Get(vocab.PropertyActor)
 	}

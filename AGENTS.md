@@ -16,6 +16,14 @@ Hannibal is a Go ActivityPub library, layered roughly like the spec itself: [str
 
 `Document.Get(key)` on a string-valued document treats the string as a document ID and LOADS it over HTTP through the injected `streams.Client` for every key except `id`. Innocent-looking accessor chains like `activity.Object().AttributedTo().Name()` can therefore perform remote fetches. `RangeInReplyTo` loads the parent document inside the iterator, and the `DeletedObject` validator issues a GET during inbound validation. Always inject a caching client (`streams.WithClient`) where repeated access is possible; stacked clients must have `SetRootClient` wired so recursive loads re-enter the top of the stack. Predicates load too: `IsActivity`, `IsObject`, `HasContent`, and their siblings call `Type()` or `Content()`. The ones that read only the value in hand are `IsNil`, `IsMap`, `IsString`, and `IsEmpty`. A string is loaded only when `uri.IsValidURL` accepts it, and it rejects `https://remote.example/…` while accepting `https://example.com/…`, so a test that counts hidden loads must use a host it accepts, or its count can never fail.
 
+## Read a Document through its accessors, never through its map
+
+**An accessor such as `document.PublicKeyPEM()`, `document.ID()`, or `document.Get(name)` is always preferred to `document.Map()[name]` or a type assertion on `Value()`** (Ben, 2026-12-02). A map lookup sees one spelling and one shape: it misses `@id`, a string that stands for an object, and a list whose first item is the value. Test a shape with `IsString()`, `IsMap()`, `NotNil()`, or a comparison with `""`, on what the accessor returns.
+
+- **Where a load must not happen, guard the accessor.** An accessor on a bare URL loads it (see the section above). Check `IsMap()` first, as a search through an actor's `publicKey` does. Do not drop to the map to avoid the load.
+- **One exception: telling a null property from a missing one.** `Get` returns a nil Document for both. `proof.signerOf` reads the map for that reason, because a null `actor` must not fall back to `attributedTo`, and a comment there says so. A new exception needs the same kind of reason and comment.
+- **Taking the whole map is not a lookup.** Storing an activity, hashing a document, and walking `MapKeys()` use the map as a whole, and this rule does not cover them.
+
 ## A Document made without a client loads nothing
 
 `NewDocument`, `NilDocument`, `WithClient(nil)`, a zero `Document`, and one filled by `json.Unmarshal` all carry `NilClient`, whose `Load` makes no request and returns an error. So a Document built from local data, such as an activity about to be published, cannot reach the network on its own. A caller that wants to load passes `WithClient`, or `WithDefaultClient` for the uncached client that goes straight to the origin server. The default key finder in `validator` is the one place in hannibal that asks for it.
