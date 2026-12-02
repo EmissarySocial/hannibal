@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/ranges"
@@ -23,11 +24,14 @@ func getRecipients(locator Locator, activity mapof.Any) (iter.Seq[string], error
 	iterators := make([]iter.Seq[string], 0)
 	properties := []string{vocab.PropertyTo, vocab.PropertyCC, vocab.PropertyBTo, vocab.PropertyBCC}
 
+	// RULE: The Document is made without a client, so reading it loads nothing
+	document := streams.NewDocument(map[string]any(activity))
+
 	// Loop through each property
 	for _, property := range properties {
 
-		// Loop through URIs in each property
-		for _, recipient := range activity.GetSliceOfString(property) {
+		// Loop through the id of each recipient, whether it is written as a URL or an object
+		for recipient := range document.Get(property).RangeIDs() {
 
 			// Get the iterator of inboxes for this URI
 			iterator, err := locator.Recipient(recipient)
@@ -62,7 +66,8 @@ func canLog(level zerolog.Level) bool {
 // activityName returns the detail that names an activity in an error.
 // RULE: An error never carries the activity itself, which holds its blind recipients.
 func activityName(activity mapof.Any) string {
-	return "activityID: " + activity.GetString(vocab.PropertyID) + ", actorID: " + activity.GetString(vocab.PropertyActor)
+	document := streams.NewDocument(map[string]any(activity))
+	return "activityID: " + document.ID() + ", actorID: " + document.ActorID()
 }
 
 // actorResult returns what happens to a task whose sending actor could not be loaded

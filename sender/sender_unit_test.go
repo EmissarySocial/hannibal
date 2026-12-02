@@ -14,12 +14,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSender_New_NilQueue confirms New tolerates a nil queue by creating an
-// in-memory one (with a loud warning), so the returned Sender is usable.
+// TestSender_New_NilQueue confirms that New makes no queue of its own, so that a Sender
+// given none returns an error from Send
 func TestSender_New_NilQueue(t *testing.T) {
 
 	sender := New(testLocator{}, nil)
-	require.NotNil(t, sender.queue, "New must substitute an in-memory queue when none is provided")
+	require.Nil(t, sender.queue, "a queue that nothing consumes would accept tasks and deliver none")
+
+	err := sender.Send(mapof.Any{})
+	require.Error(t, err)
+	require.True(t, derp.IsInternalServerError(err))
 }
 
 // TestSender_Send confirms Send enqueues a single "send to all recipients" task.

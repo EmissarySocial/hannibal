@@ -37,5 +37,23 @@ The Sender depends on two interfaces that you implement for your application:
 It MUST be connected to a live turbine queue so that `SendToAllRecipients` and `SendToSingleRecipient`
 are actually executed.
 
+`New` makes no queue of its own. A Sender given a nil queue returns an error from `Send`, and a
+retryable error from `SendToAllRecipients`.
+
+Each single-recipient task has a queue signature made of the activity's `id` and the inbox URL, or
+a hash of the body when the activity has no `id`. A fan-out that is retried therefore queues no
+second task for an inbox whose first task is still waiting. turbine drops the duplicate without an
+error, and runs a signed task from storage on the next poll, never straight from memory.
+
+## Delivery rules
+
+- The `actor` and each recipient may be a URL, an object with an `id`, or a list of either.
+- A redirect is followed only to the inbox's own host and port. Any other redirect fails the task
+  for good, and the signed body is not sent again.
+- A delivery that `remote` refuses because the address is private fails for good. A delivery that
+  reached no server is retried.
+- No more than `streams.MaxResponseSize` bytes of an inbox's answer are read. A longer answer is cut
+  off and is not an error, so the status code still decides the result.
+
 > **Note:** Outbound deliveries refuse to connect to private/loopback IP addresses (SSRF protection
 > provided by [remote](https://github.com/benpate/remote)). Production keeps this guard active.
