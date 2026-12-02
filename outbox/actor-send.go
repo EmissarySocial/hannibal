@@ -2,7 +2,9 @@ package outbox
 
 import (
 	"iter"
+	"net"
 	"net/url"
+	"strings"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal"
@@ -112,8 +114,12 @@ func (actor *Actor) sendStripped(recipientID string, message map[string]any) err
 	transaction := remote.Post(inbox.String()).
 		Accept(vocab.ContentTypeActivityPub).
 		ContentType(vocab.ContentTypeActivityPub).
-		With(SignRequest(*actor)).
+		With(SignRequest(*actor), options.TruncateResponse(streams.MaxResponseSize)).
 		JSON(message)
+
+	// RULE: A redirect is followed only on the inbox's own host and port, so the signed body
+	// reaches no other server. remote refuses any other redirect with a 403.
+	transaction.AllowHosts(redirectHost(inbox.String()))
 
 	// RULE: By default, remote refuses to connect to non-public (private/loopback)
 	// addresses to guard against SSRF. The Actor's allowPrivateIPs flag stays FALSE
@@ -130,4 +136,29 @@ func (actor *Actor) sendStripped(recipientID string, message map[string]any) err
 	}
 
 	return nil
+}
+
+// redirectHost returns the host and port of an inbox, which is the only place that a delivery
+// to it may be redirected. A URL with no host or no known port yields a value that matches nothing.
+func redirectHost(inboxURL string) string {
+
+	parsed, err := url.Parse(inboxURL)
+
+	if err != nil {
+		return ":"
+	}
+
+	port := parsed.Port()
+
+	// A port that the URL leaves out is the default one for its scheme
+	if port == "" {
+		switch strings.ToLower(parsed.Scheme) {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+
+	return net.JoinHostPort(strings.ToLower(parsed.Hostname()), port)
 }

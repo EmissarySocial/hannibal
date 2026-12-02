@@ -28,16 +28,8 @@ func TestSendBuilders(t *testing.T) {
 	})
 
 	t.Run("SendDelete", func(t *testing.T) {
-		// Delete reads document.Object(), so wrap the note in a delete activity.
-		deleteActivity := streams.NewDocument(map[string]any{
-			vocab.PropertyTo: "https://remote.example.com/users/bob",
-			vocab.PropertyObject: map[string]any{
-				vocab.PropertyID:   "https://remote.example.com/notes/1",
-				vocab.PropertyType: vocab.ObjectTypeNote,
-			},
-		})
 		assertDelivered(t, func(a *Actor, _ *inboxRecorder) {
-			a.SendDelete(deleteActivity)
+			a.SendDelete(object)
 		}, vocab.ActivityTypeDelete)
 	})
 

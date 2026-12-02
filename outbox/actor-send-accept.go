@@ -7,9 +7,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// SendAccept sends an "Accept" message to the recipient
-// actor: The Actor that is sending the request
-// activity: The activity that has been accepted (likely a "Follow" request)
+// SendAccept tells the actor of an activity, such as a Follow, that the activity is accepted.
+// The Accept has the id acceptID, and embeds the activity as its object.
 func (actor *Actor) SendAccept(acceptID string, activity streams.Document) {
 
 	if canDebug() {
@@ -24,7 +23,9 @@ func (actor *Actor) SendAccept(acceptID string, activity streams.Document) {
 		vocab.PropertyObject: activity.Map(),
 	}
 
-	recipients := activity.Actor().RangeIDs()
+	// RULE: The actor is read by its id, which loads nothing. `Actor` would load a URL, and
+	// would return nobody when the activity has no client.
+	recipients := activity.Get(vocab.PropertyActor).RangeIDs()
 
 	actor.Send(message, recipients)
 }

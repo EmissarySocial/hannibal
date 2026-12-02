@@ -1,6 +1,7 @@
 package outbox
 
 import (
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/datetime"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
@@ -8,19 +9,29 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// SendDelete announces that a document has been deleted, to the Actor's
-// followers and the document's addressees.
+// SendDelete announces that a document has been deleted, to the Actor's followers and the
+// document's addressees. The Delete names the document by its id.
 func (actor *Actor) SendDelete(document streams.Document) {
 
+	const location = "hannibal.outbox.actor.SendDelete"
+
+	documentID := document.ID()
+
 	if canDebug() {
-		log.Debug().Msg("outbox.Actor.SendDelete: " + document.Object().ID())
+		log.Debug().Msg("outbox.Actor.SendDelete: " + documentID)
+	}
+
+	// RULE: A Delete must name what was deleted
+	if documentID == "" {
+		derp.Report(derp.BadRequest(location, "Deleted document has no id. Nothing was sent.", "actorID: "+actor.actorID))
+		return
 	}
 
 	message := mapof.Any{
 		vocab.AtContext:         vocab.ContextTypeActivityStreams,
 		vocab.PropertyType:      vocab.ActivityTypeDelete,
 		vocab.PropertyActor:     actor.actorID,
-		vocab.PropertyObject:    document.Object().Map(),
+		vocab.PropertyObject:    documentID,
 		vocab.PropertyPublished: datetime.Now(),
 	}
 

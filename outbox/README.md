@@ -29,6 +29,12 @@ actor.SendCreate(note)
 
 The typed helpers build the wrapping activity for you: `SendCreate`, `SendUpdate`, `SendDelete`, `SendFollow`, `SendAccept`, `SendLike`, `SendDislike`, `SendAnnounce`, and `SendUndo`. For anything they don't cover, `Send(message, recipients...)` delivers a raw activity, and `SendOne(recipientID, message)` delivers to a single recipient.
 
+- `SendDelete(document)` takes the deleted document and sends its `id` as the `object`. A document with no `id` is reported and nothing is sent.
+- `SendAccept(acceptID, activity)` goes to the `actor` of the accepted activity, read by id, so the activity needs no client.
+- `SendUndo(activity)` goes to the activity's own addressees and to whoever the builder of its type sends to: the followed actor for a `Follow`, and the followers plus the object's addressees for a `Like`, `Dislike` or `Announce`.
+
+Every delivery follows a redirect only to the inbox's own host and port, and reads no more than `streams.MaxResponseSize` bytes of the answer.
+
 ## Options
 
 `NewActor` takes the actor ID and private key as required arguments, plus optional `ActorOption` settings:
