@@ -84,6 +84,11 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 		return Signature{}, derp.Internal(location, "Request cannot be nil")
 	}
 
+	// A missing key finder is the caller's mistake, and not the sender's
+	if keyFinder == nil {
+		return Signature{}, derp.Internal(location, "Key finder cannot be nil")
+	}
+
 	log.Trace().
 		Str("loc", location).
 		Msg("Verifying Signature")
@@ -105,7 +110,7 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 			date, err := parseDateHeader(dateString)
 
 			if err != nil {
-				return Signature{}, derp.Wrap(err, location, "Invalid Date header.  Must match 'Mon, 02 Jan 2006 15:04:05 GMT'")
+				return Signature{}, derp.Wrap(err, location, "Invalid Date header.  Must match 'Mon, 02 Jan 2006 15:04:05 GMT'", derp.WithBadRequest())
 			}
 
 			window := time.Duration(verifier.Timeout) * time.Second
@@ -243,7 +248,7 @@ func (verifier *Verifier) verifyWithKey(request *http.Request, signature Signatu
 	publicKey, err := DecodePublicPEM(certificate)
 
 	if err != nil {
-		return derp.Wrap(err, location, "Unable to decode public key", certificate)
+		return derp.Wrap(err, location, "Unable to decode public key", signature.KeyID)
 	}
 
 	log.Trace().

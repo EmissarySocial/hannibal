@@ -3,8 +3,11 @@ package sigs
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -92,4 +95,67 @@ func TestDecode_EmissaryPEM(t *testing.T) {
 	key, err := DecodePublicPEM(pem)
 	require.Nil(t, err)
 	require.NotNil(t, key)
+}
+
+// undecodablePublicPEMs lists the ways a remote server's key can fail to decode
+var undecodablePublicPEMs = map[string]string{
+	"NotPEM":         "REMOTE-MARKER is not a PEM",
+	"UnknownType":    "-----BEGIN REMOTE-MARKER-----\nAAAA\n-----END REMOTE-MARKER-----",
+	"InvalidPKCS1":   "-----BEGIN RSA PUBLIC KEY-----\nUkVNT1RFLU1BUktFUg==\n-----END RSA PUBLIC KEY-----",
+	"InvalidPKIX":    "-----BEGIN PUBLIC KEY-----\nUkVNT1RFLU1BUktFUg==\n-----END PUBLIC KEY-----",
+	"EmptyPKIX":      "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----",
+	"OnlyWhitespace": " \n\t",
+}
+
+// TestDecodePublicPEM_Undecodable confirms that a key that cannot be decoded is a 400 from
+// this function, and that the error reports none of the key
+func TestDecodePublicPEM_Undecodable(t *testing.T) {
+
+	for name, pemString := range undecodablePublicPEMs {
+		t.Run(name, func(t *testing.T) {
+
+			publicKey, err := DecodePublicPEM(pemString)
+
+			require.Nil(t, publicKey)
+			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+			require.Equal(t, "hannibal.sigs.DecodePublicPEM", derp.Location(err))
+
+			reported := errorText(t, err)
+			require.NotContains(t, reported, "REMOTE-MARKER")
+			require.NotContains(t, reported, "UkVNT1RFLU1BUktFUg", "the key in base64")
+		})
+	}
+}
+
+// TestDecodePrivatePEM_NeverReportsTheKey confirms that a private key that cannot be decoded
+// stays out of the error, which remains a 500 because the key is the server's own
+func TestDecodePrivatePEM_NeverReportsTheKey(t *testing.T) {
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	privatePEM := EncodePrivatePEM(privateKey)
+	lines := strings.Split(privatePEM, "\n")
+	require.Greater(t, len(lines), 4)
+
+	// One line of the key itself, which no error may repeat
+	keyMaterial := lines[3]
+	require.Len(t, keyMaterial, 64)
+
+	for name, pemString := range map[string]string{
+		"DamagedFooter": strings.Replace(privatePEM, "-----END RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY----", 1),
+		"NoHeader":      strings.Join(lines[1:], "\n"),
+		"WrongEncoding": strings.Replace(privatePEM, "RSA PRIVATE KEY", "PRIVATE KEY", 2),
+		"DamagedBody":   strings.Replace(privatePEM, lines[1], lines[2], 1),
+		"UnknownType":   strings.Replace(privatePEM, "RSA PRIVATE KEY", "OTHER KEY", 2),
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			decoded, err := DecodePrivatePEM(pemString)
+
+			require.Nil(t, decoded)
+			require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+			require.NotContains(t, errorText(t, err), keyMaterial)
+		})
+	}
 }

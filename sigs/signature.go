@@ -104,7 +104,7 @@ func ParseSignature(value string) (Signature, error) {
 		case "signature":
 			decoded, err := base64.StdEncoding.DecodeString(value)
 			if err != nil {
-				return Signature{}, derp.Wrap(err, location, "Unable to decode signature", value)
+				return Signature{}, derp.Wrap(err, location, "Unable to decode signature", value, derp.WithBadRequest())
 			}
 			result.Signature = decoded
 

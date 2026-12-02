@@ -55,7 +55,7 @@ func DecodePrivatePEM(pemString string) (crypto.PrivateKey, error) {
 	block, _ := pem.Decode([]byte(pemString))
 
 	if block == nil {
-		return nil, derp.Internal(location, "Block is nil", pemString)
+		return nil, derp.Internal(location, "Block is nil")
 	}
 
 	switch block.Type {
@@ -89,20 +89,34 @@ func DecodePublicPEM(pemString string) (crypto.PublicKey, error) {
 	const location = "hannibal.sigs.DecodePublicPEM"
 	block, _ := pem.Decode([]byte(pemString))
 
+	// A public key is written by another server, so one that will not decode is bad input
+	// and never a server fault. No error repeats the key, whose size that server chooses.
 	if block == nil {
-		return nil, derp.Internal(location, "Block is nil", pemString)
+		return nil, derp.BadRequest(location, "Block is nil")
 	}
 
 	switch block.Type {
 
 	case "RSA PUBLIC KEY":
-		return x509.ParsePKCS1PublicKey(block.Bytes)
+		result, err := x509.ParsePKCS1PublicKey(block.Bytes)
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Error parsing PKCS1 public key", derp.WithBadRequest())
+		}
+
+		return result, nil
 
 	case "PUBLIC KEY":
-		return x509.ParsePKIXPublicKey(block.Bytes)
+		result, err := x509.ParsePKIXPublicKey(block.Bytes)
+
+		if err != nil {
+			return nil, derp.Wrap(err, location, "Error parsing PKIX public key", derp.WithBadRequest())
+		}
+
+		return result, nil
 
 	default:
-		return nil, derp.Internal(location, "Invalid block type", block.Type)
+		return nil, derp.BadRequest(location, "Invalid block type")
 	}
 
 }

@@ -2,9 +2,15 @@ package sigs
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 // init sets Unix timestamps and the Warn log level for this package's tests
@@ -20,6 +26,24 @@ func must[T any](value T, err error) T {
 		panic(err)
 	}
 	return value
+}
+
+// errorText returns every form in which a reporter writes an error: its message, its JSON,
+// and the details of each error in its chain
+func errorText(t testing.TB, err error) string {
+
+	t.Helper()
+
+	encoded, marshalErr := json.Marshal(err)
+	require.NoError(t, marshalErr)
+
+	result := err.Error() + "\n" + string(encoded)
+
+	for inner := err; inner != nil; inner = errors.Unwrap(inner) {
+		result += "\n" + fmt.Sprintf("%+v", derp.Details(inner))
+	}
+
+	return result
 }
 
 // getTestPixelFedRequest returns a request carrying the body, Digest, and Signature of a captured

@@ -123,7 +123,7 @@ In the event that you need to customize the way you verify a Request, you can pa
 | `VerifierMaxBodySize(...)` | Sets the largest body, in bytes, that the Digest check reads. | 1 MiB |
 | `WithHostname(hostname)` | Names the host that requests are signed for, in place of the request's own `Host`. A server behind a proxy that rewrites `Host` passes its public name. The verifier never reads `X-Forwarded-Host`. | the request's `Host` |
 
-A verifier refuses a request whose `Date` is older or newer than the timeout allows, a request with no `Date` when the date must be signed, and a request that has a body and no `Digest` header.
+A verifier refuses a request whose `Date` is older or newer than the timeout allows, a request with no `Date` when the date must be signed, a request that has a body and no `Digest` header, and a `Digest` header that lists more than eight values. A `Date` or a signature that cannot be read answers a 400, and so does a public key that cannot be decoded.
 
 ```go
 // How to verify a request using additional options

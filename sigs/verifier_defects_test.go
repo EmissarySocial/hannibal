@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -253,4 +254,69 @@ func TestSigner_MaxBodySize(t *testing.T) {
 
 	_, err = Verify(request, keyFinder, VerifierMaxBodySize(1<<21))
 	require.NoError(t, err)
+}
+
+// TestVerify_NilKeyFinder verifies that a signed request with no key finder is the server's
+// misconfiguration, and never a panic
+func TestVerify_NilKeyFinder(t *testing.T) {
+
+	privateKey, _ := defectKey(t)
+	request := newSignedRequest(t, `{"a":1}`, "https://example.com/@alice#main-key", privateKey)
+
+	_, err := Verify(request, nil)
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+
+	verifier := NewVerifier()
+	_, err = verifier.Verify(request, nil)
+	require.Equal(t, http.StatusInternalServerError, derp.ErrorCode(err))
+
+	require.Empty(t, GetAuthenticatedActor(request, nil))
+}
+
+// TestVerify_SenderMistakes verifies that a request the sender wrote badly answers a 400,
+// and never the 500 of a server fault
+func TestVerify_SenderMistakes(t *testing.T) {
+
+	privateKey, keyFinder := defectKey(t)
+
+	t.Run("DateIsNotADate", func(t *testing.T) {
+		request := newSignedRequest(t, `{"a":1}`, "https://example.com/@alice#main-key", privateKey)
+		request.Header.Set("Date", "junk")
+
+		_, err := Verify(request, keyFinder)
+		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+	})
+
+	t.Run("SignatureIsNotBase64", func(t *testing.T) {
+		request := newSignedRequest(t, `{"a":1}`, "https://example.com/@alice#main-key", privateKey)
+		request.Header.Set("Signature", `keyId="https://example.com/@alice#main-key",headers="(request-target) host date digest",signature="!!!"`)
+
+		_, err := Verify(request, keyFinder)
+		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+
+		_, err = ParseSignature(`keyId="k",headers="host",signature="!!!"`)
+		require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+	})
+}
+
+// TestVerify_UndecodableKey verifies that a key the finder returns and that cannot be decoded
+// answers a 400, reports none of the key, and still lets RefreshKey look for a newer one
+func TestVerify_UndecodableKey(t *testing.T) {
+
+	privateKey, keyFinder := defectKey(t)
+
+	undecodable := func(string) (PublicKey, error) {
+		return PublicKey{PEM: "REMOTE-MARKER is not a PEM"}, nil
+	}
+
+	request := newSignedRequest(t, `{"a":1}`, "https://example.com/@alice#main-key", privateKey)
+
+	_, err := Verify(request, undecodable)
+	require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
+	require.NotContains(t, errorText(t, err), "REMOTE-MARKER")
+
+	// A cached key that will not decode is replaced by the refreshed one
+	signature, err := Verify(request, undecodable, WithRefreshKey(keyFinder))
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/@alice", signature.ActorID())
 }
