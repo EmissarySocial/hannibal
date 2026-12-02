@@ -7,7 +7,7 @@ require (
 	github.com/benpate/re v0.7.0
 	github.com/benpate/remote v0.30.0
 	github.com/benpate/rosetta v0.50.0
-	github.com/benpate/turbine v0.14.0
+	github.com/benpate/turbine v0.15.0
 	github.com/benpate/uri v0.10.0
 	github.com/gowebpki/jcs v1.0.2
 	github.com/microcosm-cc/bluemonday v1.0.27

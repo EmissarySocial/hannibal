@@ -10,8 +10,8 @@ github.com/benpate/remote v0.30.0 h1:iY02nCeTICDJHmADj/5wqDfYrT+IbnklmFtMIXH3p28
 github.com/benpate/remote v0.30.0/go.mod h1:AzozhtVck1mHc3K47uuctObGW5jR6lwhUQOsfMEoqTM=
 github.com/benpate/rosetta v0.50.0 h1:lFBGTe3Zo3u1d7xcBW9Ow1CGga5QoTp9iZspiNT9fiQ=
 github.com/benpate/rosetta v0.50.0/go.mod h1:Fub/aA3BfGa0TTn1qjzpWarHJ9R0VtLCdnHjlnjQwQU=
-github.com/benpate/turbine v0.14.0 h1:IStf2aslzy0kVupMunGxxxv+xkDCnW1MXx9tdhcYoHQ=
-github.com/benpate/turbine v0.14.0/go.mod h1:tGYix0H/DoD+ybJqC7DvZUqEZrgqC9r7O22LAWi2z60=
+github.com/benpate/turbine v0.15.0 h1:G1g+0D4uOGwZwPXZxvg9IqJTlov6g7HsAgUTW3gs28c=
+github.com/benpate/turbine v0.15.0/go.mod h1:tGYix0H/DoD+ybJqC7DvZUqEZrgqC9r7O22LAWi2z60=
 github.com/benpate/uri v0.10.0 h1:QusKQiFve5yt5MjonESMdId5mTtek/lXuuuLuMa6Ju0=
 github.com/benpate/uri v0.10.0/go.mod h1:+k3RGD+hHmmF7Duh9QFsiD+vWCX2RzSP2qP+c/1ULCU=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
