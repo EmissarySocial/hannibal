@@ -311,9 +311,10 @@ func (document Document) Controller() Document {
 	return document.Get(vocab.PropertyController)
 }
 
-// PublicKeyMultibase returns the document's PublicKeyMultibase property.
-func (document Document) PublicKeyMultibase() string {
-	return document.Get(vocab.PropertyPublicKeyMultibase).String()
+// PublicKeyMultibase returns the document's PublicKeyMultibase property: a key, to be decoded
+// exactly as written.
+func (document Document) PublicKeyMultibase() Document {
+	return document.Get(vocab.PropertyPublicKeyMultibase)
 }
 
 // Proof returns the document's Proof property. It does not say the proof is valid.
@@ -331,29 +332,31 @@ func (document Document) VerificationMethod() Document {
 	return document.Get(vocab.PropertyVerificationMethod)
 }
 
-// ProofPurpose returns the document's ProofPurpose property.
-func (document Document) ProofPurpose() string {
-	return document.Get(vocab.PropertyProofPurpose).String()
+// ProofPurpose returns the document's ProofPurpose property: what a proof was made to assert.
+func (document Document) ProofPurpose() Document {
+	return document.Get(vocab.PropertyProofPurpose)
 }
 
 // ProofValue returns the document's ProofValue property: the signature of a proof.
-func (document Document) ProofValue() string {
-	return document.Get(vocab.PropertyProofValue).String()
+func (document Document) ProofValue() Document {
+	return document.Get(vocab.PropertyProofValue)
 }
 
 // Cryptosuite returns the document's Cryptosuite property: the algorithm of a proof.
-func (document Document) Cryptosuite() string {
-	return document.Get(vocab.PropertyCryptosuite).String()
+func (document Document) Cryptosuite() Document {
+	return document.Get(vocab.PropertyCryptosuite)
 }
 
-// Created returns the document's Created property: the time a proof was made.
-func (document Document) Created() time.Time {
-	return document.Get(vocab.PropertyCreated).Time()
+// Created returns the document's Created property: the time a proof was made. It is not read
+// as a time, because how strictly to read it is the verifier's decision.
+func (document Document) Created() Document {
+	return document.Get(vocab.PropertyCreated)
 }
 
-// Expires returns the document's Expires property: the time a proof stops being valid.
-func (document Document) Expires() time.Time {
-	return document.Get(vocab.PropertyExpires).Time()
+// Expires returns the document's Expires property: the time a proof stops being valid. It is
+// not read as a time, because how strictly to read it is the verifier's decision.
+func (document Document) Expires() Document {
+	return document.Get(vocab.PropertyExpires)
 }
 
 // Result returns the document's Result property.

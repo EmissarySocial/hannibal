@@ -9,6 +9,7 @@ import (
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/uri"
 )
 
 // Verify confirms that the document carries a proof made with a key that its own actor
@@ -17,11 +18,21 @@ func Verify(document streams.Document) (string, error) {
 
 	const location = "hannibal.proof.Verify"
 
+	// RULE: One object. A list reads as its first item, which would leave the others unverified.
+	if !document.IsMap() {
+		return "", derp.Validation("Document must be a single object")
+	}
+
 	// RULE: The document must name one actor, because that is whose key the proof must use
 	signerID := signer(document)
 
 	if signerID == "" {
-		return "", derp.Forbidden(location, "Document must name exactly one actor")
+		return "", derp.Validation("Document must name exactly one actor, and attribute itself to no other")
+	}
+
+	// RULE: An actor that cannot be loaded has no key to check, so there is no proof to judge
+	if !uri.IsValidURL(signerID) {
+		return "", derp.Validation("Document's actor must be a web address that can be loaded", signerID)
 	}
 
 	proof, err := proofOf(document)
@@ -31,7 +42,7 @@ func Verify(document streams.Document) (string, error) {
 	}
 
 	// RULE: Check the key's origin before fetching anything, so a forged proof costs no request
-	verificationMethod := proof.VerificationMethod().UnsafeString()
+	verificationMethod := text(proof.VerificationMethod())
 	signerDocument := signerOf(document)
 
 	if !signerDocument.IsSameOrigin(verificationMethod) {
@@ -56,7 +67,7 @@ func Verify(document streams.Document) (string, error) {
 		return "", derp.Wrap(err, location, "Finding key", signerID)
 	}
 
-	if err := VerifySignature(document, publicKey); err != nil {
+	if err := VerifySignature(document, publicKey, time.Now()); err != nil {
 		return "", derp.Wrap(err, location, "Verifying proof", signerID)
 	}
 
@@ -89,7 +100,7 @@ func FindEd25519PublicKey(actor streams.Document, verificationMethod string) (ed
 			continue
 		}
 
-		// A key listed by URL is loaded. Only this one is, so a proof costs two requests at most.
+		// A key listed by URL is loaded, and only this one is
 		if method.IsString() {
 
 			loaded, err := method.Load()
@@ -108,8 +119,8 @@ func FindEd25519PublicKey(actor streams.Document, verificationMethod string) (ed
 }
 
 // VerifySignature confirms that the document's eddsa-jcs-2022 proof was made with the matching
-// private key. It does not check who the key belongs to, which Verify does.
-func VerifySignature(document streams.Document, publicKey ed25519.PublicKey) error {
+// private key, and has not expired by now. It does not check who the key belongs to, which Verify does.
+func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now time.Time) error {
 
 	const location = "hannibal.proof.VerifySignature"
 
@@ -118,30 +129,36 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey) err
 		return derp.Internal(location, "Public key must be an Ed25519 key")
 	}
 
+	// RULE: One object. A list reads as its first item, which would leave the others unverified.
+	if !document.IsMap() {
+		return derp.Validation("Document must be a single object")
+	}
+
 	proof, err := proofOf(document)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Reading proof")
 	}
 
-	// RULE: Only the one cryptosuite, used to assert authorship, and not yet expired
-	if proof.Type() != vocab.SecurityTypeDataIntegrityProof {
+	// RULE: Only the one cryptosuite, used to assert authorship, and not yet expired. Each name is
+	// compared as written, because a sanitized value would let two spellings pass as one.
+	if text(proof.Get(vocab.PropertyType)) != vocab.SecurityTypeDataIntegrityProof {
 		return derp.Forbidden(location, "Proof must be a DataIntegrityProof")
 	}
 
-	if proof.Cryptosuite() != CryptosuiteEdDSAJCS2022 {
+	if text(proof.Cryptosuite()) != CryptosuiteEdDSAJCS2022 {
 		return derp.Forbidden(location, "Proof must use the eddsa-jcs-2022 cryptosuite")
 	}
 
-	if proof.ProofPurpose() != vocab.PropertyAssertionMethod {
+	if text(proof.ProofPurpose()) != vocab.PropertyAssertionMethod {
 		return derp.Forbidden(location, "Proof purpose must be assertionMethod")
 	}
 
-	if isExpired(proof.Get(vocab.PropertyExpires), time.Now()) {
+	if isExpired(proof.Expires(), now) {
 		return derp.Forbidden(location, "Proof has expired")
 	}
 
-	signature, err := decodeMultibase(proof.Get(vocab.PropertyProofValue).UnsafeString())
+	signature, err := decodeMultibase(text(proof.ProofValue()))
 
 	if err != nil {
 		return derp.Wrap(err, location, "Decoding proof value")
@@ -193,6 +210,22 @@ func signer(document streams.Document) string {
 		return ""
 	}
 
+	// RULE: An `attributedTo` beside an `actor` must name the same one, or the proof of
+	// either could pass as the word of the other
+	attributedTo := document.Get(vocab.PropertyAttributedTo)
+
+	if attributedTo.IsNil() {
+		return result.ID()
+	}
+
+	if attributedTo.Len() != 1 {
+		return ""
+	}
+
+	if attributedTo.ID() != result.ID() {
+		return ""
+	}
+
 	return result.ID()
 }
 
@@ -211,23 +244,21 @@ func signerOf(document streams.Document) streams.Document {
 // proofOf returns the one proof that a document carries
 func proofOf(document streams.Document) (streams.Document, error) {
 
-	const location = "hannibal.proof.proofOf"
-
 	result := document.Proof()
 
 	if result.IsNil() {
-		return streams.NilDocument(), derp.Forbidden(location, "Document carries no proof")
+		return streams.NilDocument(), derp.Validation("Document carries no proof")
 	}
 
 	// A list that holds one proof reads as that proof
 	if result.Len() != 1 {
-		return streams.NilDocument(), derp.Forbidden(location, "Document must carry exactly one proof")
+		return streams.NilDocument(), derp.Validation("Document must carry exactly one proof")
 	}
 
 	result = result.Head()
 
 	if !result.IsMap() {
-		return streams.NilDocument(), derp.Forbidden(location, "Document must carry exactly one proof")
+		return streams.NilDocument(), derp.Validation("Document must carry exactly one proof")
 	}
 
 	return result, nil
@@ -245,15 +276,15 @@ func multikey(method streams.Document, actorID string, verificationMethod string
 	}
 
 	// RULE: Only a Multikey that names this actor as its controller
-	if method.Get(vocab.PropertyType).UnsafeString() != vocab.SecurityTypeMultikey {
+	if text(method.Get(vocab.PropertyType)) != vocab.SecurityTypeMultikey {
 		return nil, derp.Forbidden(location, "Key must be a Multikey", verificationMethod)
 	}
 
-	if method.Controller().UnsafeString() != actorID {
+	if text(method.Controller()) != actorID {
 		return nil, derp.Forbidden(location, "Key must be controlled by its actor", verificationMethod)
 	}
 
-	publicKey, err := DecodeEd25519PublicKey(method.Get(vocab.PropertyPublicKeyMultibase).UnsafeString())
+	publicKey, err := DecodeEd25519PublicKey(text(method.PublicKeyMultibase()))
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Decoding key", verificationMethod)
@@ -305,4 +336,15 @@ func beginsWith(list []any, prefix []any) bool {
 	}
 
 	return bytes.Equal(expected, actual)
+}
+
+// text returns a value that is a string, exactly as it was written, and an empty string for
+// anything else
+func text(value streams.Document) string {
+
+	if !value.IsString() {
+		return ""
+	}
+
+	return value.UnsafeString()
 }

@@ -3,6 +3,7 @@ package proof
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/uri"
 	"github.com/stretchr/testify/require"
 )
 
@@ -164,11 +166,11 @@ func TestVerifySignature_FEP8b32Vector(t *testing.T) {
 
 	publicKey, err := FindEd25519PublicKey(actor, vectorKeyID)
 	require.NoError(t, err)
-	require.NoError(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey))
+	require.NoError(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey, time.Now()))
 
 	// Any change to the document breaks it
 	signed[vocab.PropertyID] = "https://server.example/activities/2"
-	require.Error(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey))
+	require.Error(t, VerifySignature(streams.NewDocument(map[string]any(signed)), publicKey, time.Now()))
 }
 
 // TestVerify confirms that Verify loads the actor once, and returns its ID
@@ -274,6 +276,16 @@ func TestVerify_Shapes(t *testing.T) {
 			options[vocab.PropertyVerificationMethod] = keyURL
 			return signWith(t, parseDocument(t, testDocument), options, privateKey), actors
 		},
+		"ActorAndAttributedToAgree": func() (mapof.Any, *testActors) {
+			document := parseDocument(t, testDocument)
+			document[vocab.PropertyAttributedTo] = map[string]any{vocab.PropertyID: testActorID}
+			return signWith(t, document, testOptions(), privateKey), testClient(t)
+		},
+		"AttributedToIsNull": func() (mapof.Any, *testActors) {
+			document := parseDocument(t, testDocument)
+			document[vocab.PropertyAttributedTo] = nil
+			return signWith(t, document, testOptions(), privateKey), testClient(t)
+		},
 		"StringContext": func() (mapof.Any, *testActors) {
 			options := testOptions()
 			options[vocab.AtContext] = vocab.ContextTypeActivityStreams
@@ -354,11 +366,16 @@ func TestVerify_Refuses(t *testing.T) {
 		document func() mapof.Any
 		actors   func() *testActors
 		fetches  int
+
+		// malformed marks a document that cannot be judged at all, which is a 422 and not a 403
+		malformed bool
 	}{
 		"NoProof": {
-			document: func() mapof.Any { return parseDocument(t, testDocument) },
+			malformed: true,
+			document:  func() mapof.Any { return parseDocument(t, testDocument) },
 		},
 		"ProofIsNotAnObject": {
+			malformed: true,
 			document: func() mapof.Any {
 				signed := testSigned(t)
 				signed[vocab.PropertyProof] = "proof"
@@ -366,6 +383,7 @@ func TestVerify_Refuses(t *testing.T) {
 			},
 		},
 		"TwoProofs": {
+			malformed: true,
 			document: func() mapof.Any {
 				signed := testSigned(t)
 				signed[vocab.PropertyProof] = []any{signed[vocab.PropertyProof], signed[vocab.PropertyProof]}
@@ -373,12 +391,14 @@ func TestVerify_Refuses(t *testing.T) {
 			},
 		},
 		"NoActor": {
+			malformed: true,
 			document: func() mapof.Any {
 				document := mapof.Any{vocab.PropertyID: "https://example.com/objects/1", vocab.PropertyType: "Note"}
 				return signWith(t, document, testOptions(), privateKey)
 			},
 		},
 		"TwoActors": {
+			malformed: true,
 			document: func() mapof.Any {
 				document := parseDocument(t, testDocument)
 				document[vocab.PropertyActor] = []any{testActorID, malloryID}
@@ -386,10 +406,57 @@ func TestVerify_Refuses(t *testing.T) {
 			},
 		},
 		"NullActorDoesNotFallBack": {
+			malformed: true,
 			document: func() mapof.Any {
 				document := parseDocument(t, testDocument)
 				document[vocab.PropertyActor] = nil
 				document[vocab.PropertyAttributedTo] = testActorID
+				return signWith(t, document, testOptions(), privateKey)
+			},
+		},
+
+		// An `actor` and an `attributedTo` that disagree: the proof of one must not pass for the other
+		"ActorAddedToAnotherActorsObject": {
+			malformed: true,
+			document: func() mapof.Any {
+				options := testOptions()
+				options[vocab.PropertyVerificationMethod] = malloryKeyID
+				document := mapof.Any{
+					vocab.AtContext:            []any{vocab.ContextTypeActivityStreams, vocab.ContextTypeDataIntegrity},
+					vocab.PropertyID:           "https://example.com/objects/1",
+					vocab.PropertyType:         "Note",
+					vocab.PropertyAttributedTo: testActorID,
+					vocab.PropertyActor:        malloryID,
+				}
+				return signWith(t, document, options, malloryPrivate)
+			},
+			actors: func() *testActors {
+				actors := testClient(t)
+				actors.actors[malloryID] = testActor(malloryID, malloryKeyID, malloryPublic)
+				return actors
+			},
+		},
+		"AttributedToAnotherActor": {
+			malformed: true,
+			document: func() mapof.Any {
+				document := parseDocument(t, testDocument)
+				document[vocab.PropertyAttributedTo] = malloryID
+				return signWith(t, document, testOptions(), privateKey)
+			},
+		},
+		"AttributedToTwoActors": {
+			malformed: true,
+			document: func() mapof.Any {
+				document := parseDocument(t, testDocument)
+				document[vocab.PropertyAttributedTo] = []any{testActorID, malloryID}
+				return signWith(t, document, testOptions(), privateKey)
+			},
+		},
+		"AttributedToAnObjectWithNoID": {
+			malformed: true,
+			document: func() mapof.Any {
+				document := parseDocument(t, testDocument)
+				document[vocab.PropertyAttributedTo] = map[string]any{vocab.PropertyName: "Alice"}
 				return signWith(t, document, testOptions(), privateKey)
 			},
 		},
@@ -453,10 +520,20 @@ func TestVerify_Refuses(t *testing.T) {
 			},
 		},
 		"ActorIsNotAURL": {
+			malformed: true,
 			document: func() mapof.Any {
 				document := parseDocument(t, testDocument)
 				document[vocab.PropertyActor] = "acct:alice@server.example"
 				return signWith(t, document, testOptions(), privateKey)
+			},
+		},
+
+		"ActorOnAHostThatCannotLoad": {
+			malformed: true,
+			document: func() mapof.Any {
+				options := testOptions()
+				options[vocab.PropertyVerificationMethod] = vectorKeyID
+				return signWith(t, parseDocument(t, vectorDocument), options, privateKey)
 			},
 		},
 
@@ -590,6 +667,33 @@ func TestVerify_Refuses(t *testing.T) {
 			document: func() mapof.Any { return withOption(vocab.PropertyProofPurpose, "authentication") },
 			fetches:  1,
 		},
+
+		// Each name is compared as it was written, so no second spelling passes for the first
+		"TypeWithMarkup": {
+			document: func() mapof.Any { return withOption(vocab.PropertyType, "DataIntegrityProof<b></b>") },
+			fetches:  1,
+		},
+		"TypeAsAList": {
+			document: func() mapof.Any { return withOption(vocab.PropertyType, []any{"DataIntegrityProof", "Other"}) },
+			fetches:  1,
+		},
+		"TypeUnderItsJSONLDName": {
+			document: func() mapof.Any {
+				options := testOptions()
+				delete(options, vocab.PropertyType)
+				options[vocab.PropertyType_Alternate] = vocab.SecurityTypeDataIntegrityProof
+				return signWith(t, parseDocument(t, testDocument), options, privateKey)
+			},
+			fetches: 1,
+		},
+		"CryptosuiteAsAnEntity": {
+			document: func() mapof.Any { return withOption(vocab.PropertyCryptosuite, "eddsa&#45;jcs-2022") },
+			fetches:  1,
+		},
+		"PurposeWithMarkup": {
+			document: func() mapof.Any { return withOption(vocab.PropertyProofPurpose, "<i>assertionMethod</i>") },
+			fetches:  1,
+		},
 		"Expired": {
 			document: func() mapof.Any { return withOption(vocab.PropertyExpires, "2023-02-25T00:00:00Z") },
 			fetches:  1,
@@ -697,8 +801,16 @@ func TestVerify_Refuses(t *testing.T) {
 			require.Error(t, err)
 			require.Empty(t, signerID)
 
-			// Every refusal is a 403, except a failed load, which keeps the client's code
-			if !derp.IsNotFound(err) {
+			// A document that cannot be judged is a 422, a failed load keeps the client's code,
+			// and every other refusal is a 403
+			switch {
+
+			case testCase.malformed:
+				require.True(t, derp.IsValidationError(err), derp.Message(err))
+
+			case derp.IsNotFound(err):
+
+			default:
 				require.True(t, derp.IsForbidden(err), derp.Message(err))
 			}
 
@@ -779,12 +891,12 @@ func TestVerifySignature_Key(t *testing.T) {
 
 	signed := streams.NewDocument(map[string]any(testSigned(t)))
 
-	require.NoError(t, VerifySignature(signed, publicKey))
-	require.True(t, derp.IsForbidden(VerifySignature(signed, otherKey)))
+	require.NoError(t, VerifySignature(signed, publicKey, time.Now()))
+	require.True(t, derp.IsForbidden(VerifySignature(signed, otherKey, time.Now())))
 
 	// A key of the wrong length is the caller's mistake, and would make ed25519.Verify panic
-	require.True(t, derp.IsInternalServerError(VerifySignature(signed, publicKey[:31])))
-	require.True(t, derp.IsInternalServerError(VerifySignature(signed, nil)))
+	require.True(t, derp.IsInternalServerError(VerifySignature(signed, publicKey[:31], time.Now())))
+	require.True(t, derp.IsInternalServerError(VerifySignature(signed, nil, time.Now())))
 }
 
 // TestFindEd25519PublicKey_Actor confirms that an actor with no id, or no keys, publishes none
@@ -862,8 +974,411 @@ func FuzzVerify(f *testing.F) {
 			return
 		}
 
+		// Nothing is ever asked of a server other than the signer's own
+		for _, url := range client.calls {
+			require.True(t, uri.IsSameOrigin(testActorID, url), url)
+		}
+
 		// Whatever verifies was signed by the one key these tests publish
 		require.Equal(t, testActorID, signerID)
-		require.NoError(t, VerifySignature(received, publicKey))
+		require.NoError(t, VerifySignature(received, publicKey, time.Now()))
+
+		// And a second reading of the algorithm, which shares none of Verify's code, agrees
+		require.True(t, independentlyVerifies(t, received, publicKey))
+	})
+}
+
+// TestVerify_NotASingleObject confirms that only one object is verified, and that anything
+// else is refused before a request is made
+func TestVerify_NotASingleObject(t *testing.T) {
+
+	publicKey, _ := testPrivateKey(t).Public().(ed25519.PublicKey)
+	signed := map[string]any(testSigned(t))
+	unsigned := map[string]any{vocab.PropertyType: "Delete", vocab.PropertyActor: testActorID, vocab.PropertyObject: testActorID}
+
+	cases := map[string]any{
+		"SignedThenUnsigned": []any{signed, unsigned},
+		"ListOfOne":          []any{signed},
+		"EmptyList":          []any{},
+		"BareURL":            testActorID,
+		"Number":             7,
+		"Nil":                nil,
+	}
+
+	for name, value := range cases {
+		t.Run(name, func(t *testing.T) {
+
+			actors := testClient(t)
+			document := streams.NewDocument(value, streams.WithClient(actors))
+
+			signerID, err := Verify(document)
+			require.True(t, derp.IsValidationError(err), derp.Message(err))
+			require.Empty(t, signerID)
+			require.Empty(t, actors.calls)
+
+			require.True(t, derp.IsValidationError(VerifySignature(document, publicKey, time.Now())))
+			require.Empty(t, actors.calls)
+		})
+	}
+}
+
+// TestVerifySignature_Expires confirms that a proof is judged against the time it is given,
+// and stops verifying at the moment it expires
+func TestVerifySignature_Expires(t *testing.T) {
+
+	publicKey, _ := testPrivateKey(t).Public().(ed25519.PublicKey)
+	expires := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+	options := testOptions()
+	options[vocab.PropertyExpires] = "2026-12-01T05:00:00-07:00"
+	signed := streams.NewDocument(map[string]any(signWith(t, parseDocument(t, testDocument), options, testPrivateKey(t))))
+
+	require.NoError(t, VerifySignature(signed, publicKey, expires.Add(-time.Second)))
+	require.NoError(t, VerifySignature(signed, publicKey, time.Time{}))
+	require.True(t, derp.IsForbidden(VerifySignature(signed, publicKey, expires)))
+	require.True(t, derp.IsForbidden(VerifySignature(signed, publicKey, expires.Add(time.Second))))
+
+	// A proof with no `expires` verifies at any time
+	unlimited := streams.NewDocument(map[string]any(testSigned(t)))
+	require.NoError(t, VerifySignature(unlimited, publicKey, expires.AddDate(100, 0, 0)))
+}
+
+// TestFindEd25519PublicKey_Origin confirms that a key on any origin but the actor's is refused,
+// even when the actor lists it and controls it, and that nothing is loaded to find that out
+func TestFindEd25519PublicKey_Origin(t *testing.T) {
+
+	publicKey, _ := testPrivateKey(t).Public().(ed25519.PublicKey)
+
+	cases := map[string]string{
+		"AnotherHost":      "https://evil.example.org/users/alice#ed25519-key",
+		"AnotherScheme":    "http://example.com/users/alice#ed25519-key",
+		"AnotherPort":      "https://example.com:8443/users/alice#ed25519-key",
+		"ASubdomain":       "https://keys.example.com/users/alice#ed25519-key",
+		"HostAsUserInfo":   "https://example.com@evil.example.org/users/alice#ed25519-key",
+		"HostAsAPrefix":    "https://example.com.evil.example.org/users/alice#ed25519-key",
+		"NoScheme":         "example.com/users/alice#ed25519-key",
+		"NotAURL":          "ed25519-key",
+		"AnotherSchemeURN": "urn:uuid:5d0c6a53-8f3b-4c1c-9e52-3a1c1f1f9d0e",
+		"Empty":            "",
+	}
+
+	for name, keyID := range cases {
+
+		// Embedded in the actor, and again listed by URL where the key document is served
+		embedded := map[string]any{
+			vocab.PropertyID:              testActorID,
+			vocab.PropertyAssertionMethod: []any{testMultikey(testActorID, keyID, publicKey)},
+		}
+
+		listed := map[string]any{
+			vocab.PropertyID:              testActorID,
+			vocab.PropertyAssertionMethod: []any{keyID},
+		}
+
+		for form, actor := range map[string]map[string]any{"Embedded": embedded, "ListedByURL": listed} {
+			t.Run(name+"/"+form, func(t *testing.T) {
+
+				actors := &testActors{actors: map[string]mapof.Any{keyID: testMultikey(testActorID, keyID, publicKey)}}
+
+				found, err := FindEd25519PublicKey(streams.NewDocument(actor, streams.WithClient(actors)), keyID)
+				require.True(t, derp.IsForbidden(err), derp.Message(err))
+				require.Nil(t, found)
+				require.Empty(t, actors.calls)
+			})
+		}
+	}
+
+	// The same key on the actor's own origin is found, with the default port written out or not
+	for name, keyID := range map[string]string{
+		"Fragment":    testKeyID,
+		"AnotherPath": "https://example.com/keys/1",
+		"DefaultPort": "https://example.com:443/users/alice#ed25519-key",
+	} {
+		t.Run(name, func(t *testing.T) {
+
+			actor := streams.NewDocument(map[string]any{
+				vocab.PropertyID:              testActorID,
+				vocab.PropertyAssertionMethod: []any{testMultikey(testActorID, keyID, publicKey)},
+			})
+
+			found, err := FindEd25519PublicKey(actor, keyID)
+			require.NoError(t, err)
+			require.Equal(t, publicKey, found)
+		})
+	}
+}
+
+/******************************************
+ * Fuzz Helpers
+ ******************************************/
+
+// independentlyVerifies returns TRUE if the document's proof verifies by a second reading of
+// eddsa-jcs-2022 that shares no code with VerifySignature
+func independentlyVerifies(t *testing.T, document streams.Document, publicKey ed25519.PublicKey) bool {
+
+	t.Helper()
+
+	// Read the document as plain JSON, so that no Document reader takes part
+	serialized, err := json.Marshal(document)
+	require.NoError(t, err)
+
+	value := map[string]any{}
+	require.NoError(t, json.Unmarshal(serialized, &value))
+
+	// A list that holds one proof reads as that proof
+	proofValue := value[vocab.PropertyProof]
+
+	if list, isList := proofValue.([]any); isList && len(list) == 1 {
+		proofValue = list[0]
+	}
+
+	options, isMap := proofValue.(map[string]any)
+
+	if !isMap {
+		return false
+	}
+
+	encoded, _ := options[vocab.PropertyProofValue].(string)
+	signature, err := decodeMultibase(encoded)
+
+	if err != nil {
+		return false
+	}
+
+	unsecured := withoutKey(value, vocab.PropertyProof)
+	configuration := withoutKey(options, vocab.PropertyProofValue)
+
+	// A proof's @context takes the place of the document's, unless it is empty
+	if contexts := configuration[vocab.AtContext]; isPresent(contexts) {
+		unsecured[vocab.AtContext] = contexts
+	}
+
+	optionsHash := sha256.Sum256(mustCanonicalize(configuration))
+	documentHash := sha256.Sum256(mustCanonicalize(unsecured))
+
+	return ed25519.Verify(publicKey, append(optionsHash[:], documentHash[:]...), signature)
+}
+
+// isPresent returns TRUE unless a JSON value is one that a Document reads as missing
+func isPresent(value any) bool {
+
+	switch typed := value.(type) {
+
+	case nil:
+		return false
+
+	case string:
+		return typed != ""
+
+	case float64:
+		return typed != 0
+
+	case bool:
+		return typed
+
+	case []any:
+		return len(typed) > 0
+
+	case map[string]any:
+		return len(typed) > 0
+	}
+
+	return true
+}
+
+// holdsString returns TRUE if a JSON value holds the string, at any depth, as a value
+func holdsString(value any, target string) bool {
+
+	switch typed := value.(type) {
+
+	case string:
+		return typed == target
+
+	case []any:
+		for _, item := range typed {
+			if holdsString(item, target) {
+				return true
+			}
+		}
+
+	case map[string]any:
+		for _, item := range typed {
+			if holdsString(item, target) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// rawAnswers is a streams.Client that serves whatever JSON it holds for a URL, object or not,
+// and records every URL it is asked for
+type rawAnswers struct {
+	bodies map[string][]byte
+	calls  []string
+}
+
+// Load returns the JSON stored under the URL, parsed as another server's answer
+func (client *rawAnswers) Load(url string, _ ...any) (streams.Document, error) {
+
+	client.calls = append(client.calls, url)
+
+	body, exists := client.bodies[url]
+
+	if !exists {
+		return streams.NilDocument(), derp.NotFound("test", "Document not found")
+	}
+
+	return streams.ParseDocument(body, streams.WithClient(client))
+}
+
+// SetRootClient implements streams.Client, and does nothing
+func (client *rawAnswers) SetRootClient(streams.Client) {}
+
+// Save implements streams.Client, and does nothing
+func (client *rawAnswers) Save(streams.Document) error { return nil }
+
+// Delete implements streams.Client, and does nothing
+func (client *rawAnswers) Delete(string) error { return nil }
+
+// FuzzVerify_Answers confirms that whatever another server answers for the actor and for the
+// key, Verify asks only that server, a bounded number of times, and accepts a proof only when
+// an answer really held the key
+func FuzzVerify_Answers(f *testing.F) {
+
+	const keyURL = "https://example.com/keys/1"
+
+	seed := make([]byte, ed25519.SeedSize)
+	privateKey := ed25519.NewKeyFromSeed(seed)
+	publicKey, _ := privateKey.Public().(ed25519.PublicKey)
+	multibase := EncodeEd25519PublicKey(publicKey)
+
+	// One genuine document, whose proof names a key at a URL of its own
+	document := mapof.NewAny()
+	require.NoError(f, json.Unmarshal([]byte(testDocument), &document))
+	signed, err := Sign(document, keyURL, privateKey, time.Unix(0, 0))
+	require.NoError(f, err)
+	body, err := json.Marshal(signed)
+	require.NoError(f, err)
+
+	key := `{"id":"` + keyURL + `","type":"Multikey","controller":"` + testActorID + `","publicKeyMultibase":"` + multibase + `"}`
+
+	f.Add([]byte(`{"id":"`+testActorID+`","assertionMethod":[`+key+`]}`), []byte(`{}`))
+	f.Add([]byte(`{"id":"`+testActorID+`","assertionMethod":["`+keyURL+`"]}`), []byte(key))
+	f.Add([]byte(`{"id":"`+testActorID+`","assertionMethod":"`+keyURL+`"}`), []byte(`"`+keyURL+`"`))
+	f.Add([]byte(`"`+testActorID+`"`), []byte(key))
+	f.Add([]byte(`[{"id":"`+testActorID+`","assertionMethod":["`+keyURL+`"]},`+key+`]`), []byte(`[`+key+`]`))
+	f.Add([]byte(`{"id":"`+testActorID+`","assertionMethod":[{"id":"`+keyURL+`"},"https://evil.example.org/k",7,null]}`), []byte(`null`))
+	f.Add([]byte(`{"@id":"`+testActorID+`","assertionMethod":{"@id":"`+keyURL+`","type":["Multikey"],"controller":{"id":"`+testActorID+`"}}}`), []byte(`7`))
+
+	f.Fuzz(func(t *testing.T, actorBody []byte, keyBody []byte) {
+
+		client := &rawAnswers{bodies: map[string][]byte{testActorID: actorBody, keyURL: keyBody}}
+		received, err := streams.ParseDocument(body, streams.WithClient(client))
+		require.NoError(t, err)
+
+		signerID, err := Verify(received)
+
+		// RULE: Only the signer's own server is ever asked, and a bare URL in place of an
+		// object can make Verify ask again, but never without end
+		require.LessOrEqual(t, len(client.calls), 6)
+
+		for _, url := range client.calls {
+			require.True(t, uri.IsSameOrigin(testActorID, url), url)
+		}
+
+		if err != nil {
+			require.Empty(t, signerID)
+			return
+		}
+
+		require.Equal(t, testActorID, signerID)
+
+		// RULE: No answer verifies the proof unless it held the key itself
+		var actorValue, keyValue any
+		_ = json.Unmarshal(actorBody, &actorValue) // an answer that is not JSON holds nothing
+		_ = json.Unmarshal(keyBody, &keyValue)     // an answer that is not JSON holds nothing
+		require.True(t, holdsString(actorValue, multibase) || holdsString(keyValue, multibase))
+	})
+}
+
+// FuzzVerify_Tamper confirms that a signed document verifies only while every signed value
+// is the one that was signed: any change to the document or to the proof's options breaks it
+func FuzzVerify_Tamper(f *testing.F) {
+
+	seed := make([]byte, ed25519.SeedSize)
+	privateKey := ed25519.NewKeyFromSeed(seed)
+	publicKey, _ := privateKey.Public().(ed25519.PublicKey)
+
+	document := mapof.NewAny()
+	require.NoError(f, json.Unmarshal([]byte(testDocument), &document))
+	signed, err := Sign(document, testKeyID, privateKey, time.Unix(0, 0))
+	require.NoError(f, err)
+	body, err := json.Marshal(signed)
+	require.NoError(f, err)
+
+	f.Add("id", []byte(`"https://example.com/activities/2"`), false)
+	f.Add("actor", []byte(`["https://example.com/users/alice"]`), false)
+	f.Add("actor", []byte(`"https://example.com/users/alice"`), false)
+	f.Add("attributedTo", []byte(`"https://evil.example.org/users/mallory"`), false)
+	f.Add("object", []byte(`{"type":"Note","content":"Goodbye"}`), false)
+	f.Add("to", []byte(`null`), false)
+	f.Add("type", []byte(`"Create"`), false)
+	f.Add("created", []byte(`"1970-01-01T00:00:00Z"`), true)
+	f.Add("created", []byte(`"1970-01-01T00:00:01Z"`), true)
+	f.Add("expires", []byte(`"2999-01-01T00:00:00Z"`), true)
+	f.Add("verificationMethod", []byte(`"https://example.com/users/alice#other"`), true)
+	f.Add("@context", []byte(`[]`), true)
+	f.Add("proofValue", []byte(`"z1111"`), true)
+	f.Add("nonce", []byte(`1`), true)
+
+	f.Fuzz(func(t *testing.T, name string, value []byte, inProof bool) {
+
+		var replacement any
+
+		if err := json.Unmarshal(value, &replacement); err != nil {
+			return
+		}
+
+		received := map[string]any{}
+		require.NoError(t, json.Unmarshal(body, &received))
+		before := mustCanonicalize(received)
+		require.NotNil(t, before)
+
+		// Change one value of the document, or one of the proof's options
+		target := received
+
+		if inProof {
+			options, isMap := received[vocab.PropertyProof].(map[string]any)
+			require.True(t, isMap)
+			target = options
+		}
+
+		target[name] = replacement
+		after := mustCanonicalize(received)
+
+		if after == nil {
+			return
+		}
+
+		client := &testActors{actors: map[string]mapof.Any{testActorID: testActor(testActorID, testKeyID, publicKey)}}
+		signerID, err := Verify(streams.NewDocument(received, streams.WithClient(client)))
+
+		// Two changes are outside this rule. A new `proof` is a different proof, and contexts
+		// added after the proof's own are allowed (TestVerify_ContextAddedBehind).
+		if !inProof && (name == vocab.PropertyProof || name == vocab.AtContext) {
+			return
+		}
+
+		// RULE: The same canonical document verifies, and any other does not
+		if string(before) == string(after) {
+			require.NoError(t, err)
+			require.Equal(t, testActorID, signerID)
+			return
+		}
+
+		require.Error(t, err, "%s = %s", name, value)
+		require.Empty(t, signerID)
 	})
 }

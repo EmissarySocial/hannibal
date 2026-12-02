@@ -61,6 +61,12 @@ func FuzzEncodeBase58BTC(f *testing.F) {
 	f.Add([]byte("hello world"))
 
 	f.Fuzz(func(t *testing.T, value []byte) {
+
+		// Encoding costs the square of the length, so a long input only slows the search
+		if len(value) > 8*maxMultibaseLength {
+			return
+		}
+
 		decoded, err := decodeBase58BTC(encodeBase58BTC(value))
 		require.NoError(t, err)
 		require.Equal(t, hex.EncodeToString(value), hex.EncodeToString(decoded))
@@ -133,5 +139,36 @@ func FuzzDecodeEd25519PublicKey(f *testing.F) {
 
 		require.Len(t, publicKey, ed25519.PublicKeySize)
 		require.Equal(t, value, EncodeEd25519PublicKey(publicKey))
+	})
+}
+
+// FuzzDecodeBase58BTC confirms that no text makes the decoder panic, and that each value has
+// one spelling only: whatever decodes is written back as the same text
+func FuzzDecodeBase58BTC(f *testing.F) {
+
+	f.Add("")
+	f.Add("1")
+	f.Add("111")
+	f.Add("StV1DL6CwTryKyV")
+	f.Add("11233QC4")
+	f.Add("0OIl")
+	f.Add("zé")
+
+	f.Fuzz(func(t *testing.T, value string) {
+
+		// Decoding costs the square of the length, so a long input only slows the search.
+		// decodeMultibase refuses anything past maxMultibaseLength before it gets here.
+		if len(value) > 8*maxMultibaseLength {
+			return
+		}
+
+		decoded, err := decodeBase58BTC(value)
+
+		if err != nil {
+			require.Nil(t, decoded)
+			return
+		}
+
+		require.Equal(t, value, encodeBase58BTC(decoded))
 	})
 }

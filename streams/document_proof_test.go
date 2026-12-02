@@ -2,7 +2,6 @@ package streams
 
 import (
 	"testing"
-	"time"
 
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
@@ -62,6 +61,49 @@ func TestDocument_UnsafeString(t *testing.T) {
 	require.Empty(t, Document{}.UnsafeString())
 }
 
+// TestDocument_UnsafeStringStrict confirms that UnsafeStringStrict returns a string as it was
+// written, and nothing at all for a value that UnsafeString would convert into one
+func TestDocument_UnsafeStringStrict(t *testing.T) {
+
+	const raw = `<b>Fish &amp; Chips</b><script>alert(1)</script>`
+
+	require.Equal(t, raw, NewDocument(raw).UnsafeStringStrict())
+	require.Equal(t, raw, NewDocument(map[string]any{vocab.PropertyName: raw}).Get(vocab.PropertyName).UnsafeStringStrict())
+
+	// Each of these reads as text through UnsafeString, and as nothing here
+	converted := map[string]any{
+		"ListOfOne":  []any{raw},
+		"ListOfTwo":  []any{raw, "second"},
+		"NestedList": []any{[]any{raw}},
+		"Int":        7,
+		"Int64":      int64(7),
+		"Float":      1.5,
+		"True":       true,
+	}
+
+	for name, value := range converted {
+		t.Run(name, func(t *testing.T) {
+			document := NewDocument(value)
+			require.NotEmpty(t, document.UnsafeString())
+			require.Empty(t, document.UnsafeStringStrict())
+		})
+	}
+
+	// And these read as nothing through both
+	for name, document := range map[string]Document{
+		"Object":    NewDocument(map[string]any{vocab.PropertyID: raw}),
+		"Empty":     NewDocument(""),
+		"EmptyList": NewDocument([]any{}),
+		"Nil":       NilDocument(),
+		"Zero":      {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Empty(t, document.UnsafeString())
+			require.Empty(t, document.UnsafeStringStrict())
+		})
+	}
+}
+
 // TestDocument_ProofAccessors confirms each accessor that reads an integrity proof or a Multikey
 func TestDocument_ProofAccessors(t *testing.T) {
 
@@ -91,12 +133,12 @@ func TestDocument_ProofAccessors(t *testing.T) {
 
 	proof := document.Proof()
 	require.True(t, proof.IsMap())
-	require.Equal(t, "eddsa-jcs-2022", proof.Cryptosuite())
-	require.Equal(t, "assertionMethod", proof.ProofPurpose())
+	require.Equal(t, "eddsa-jcs-2022", proof.Cryptosuite().UnsafeString())
+	require.Equal(t, "assertionMethod", proof.ProofPurpose().UnsafeString())
 	require.Equal(t, "https://example.com/users/alice#ed25519-key", proof.VerificationMethod().ID())
-	require.True(t, proof.ProofValue() != "" && proof.ProofValue()[0] == 'z')
-	require.Equal(t, time.Date(2023, 2, 24, 23, 36, 38, 0, time.UTC), proof.Created().UTC())
-	require.Equal(t, time.Date(2033, 2, 24, 23, 36, 38, 0, time.UTC), proof.Expires().UTC())
+	require.Equal(t, "z42ffGu6AUKPCFcFPiabmUvnGLPJzC7e4DGWC52NUasSSH37UMa9c58tdgVszUcZfytxa4fQ5TYHaJENCxUDe9SdL", proof.ProofValue().UnsafeString())
+	require.Equal(t, "2023-02-24T23:36:38Z", proof.Created().UnsafeString())
+	require.Equal(t, "2033-02-24T23:36:38Z", proof.Expires().UnsafeString())
 
 	// The keys are walked with Range, which loads nothing, and a key listed by URL keeps its ID
 	ids := make([]string, 0, 2)
@@ -109,7 +151,23 @@ func TestDocument_ProofAccessors(t *testing.T) {
 
 	key := document.AssertionMethod().Head()
 	require.Equal(t, "https://example.com/users/alice", key.Controller().ID())
-	require.Equal(t, "z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2", key.PublicKeyMultibase())
+	require.Equal(t, "z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2", key.PublicKeyMultibase().UnsafeString())
+
+	// RULE: Each reader returns the value as it was written, and decides nothing about it. A
+	// number is not read as a time, and markup is not removed.
+	odd := NewDocument(map[string]any{
+		vocab.PropertyExpires:      1700000000,
+		vocab.PropertyCryptosuite:  "eddsa&#45;jcs-2022",
+		vocab.PropertyProofPurpose: "<i>assertionMethod</i>",
+	})
+
+	require.False(t, odd.Expires().IsString())
+	require.Equal(t, 1700000000, odd.Expires().Value())
+	require.Equal(t, "eddsa&#45;jcs-2022", odd.Cryptosuite().UnsafeString())
+	require.Equal(t, "<i>assertionMethod</i>", odd.ProofPurpose().UnsafeString())
+	require.True(t, odd.Created().IsNil())
+	require.True(t, odd.ProofValue().IsNil())
+	require.True(t, odd.PublicKeyMultibase().IsNil())
 }
 
 // TestDocument_HasProof confirms that only a present, non-empty proof counts
