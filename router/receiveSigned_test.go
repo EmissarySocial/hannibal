@@ -198,3 +198,39 @@ func TestReceiveSigned_BadRequests(t *testing.T) {
 		require.True(t, activity.IsNil())
 	})
 }
+
+// FuzzReceiveSigned confirms that no body and no Signature header makes ReceiveSigned panic,
+// and that it never returns an activity or a signer without a signature it verified
+func FuzzReceiveSigned(f *testing.F) {
+
+	f.Add([]byte(forwardedCreate), `keyId="https://relay.example.com/actor#main-key",headers="(request-target) host date digest",signature="AAAA"`, "")
+	f.Add([]byte(forwardedCreate), "", "")
+	f.Add([]byte(`[]`), `keyId="",algorithm="hs2019",headers="",signature=""`, "SHA-256=AAAA")
+	f.Add([]byte(`{"type":["Accept"],"actor":{"id":7}}`), `keyId="x#y",created=1,expires=0,headers="(created) (expires)",signature="!!"`, "sha-512=")
+	f.Add([]byte(`not json`), `keyId=`, "=")
+	f.Add([]byte{0xff, 0x00}, "\x00", "\x00")
+
+	// One real key, which nothing the fuzzer writes can have signed with
+	_, keyFinder := signedActivity(f, relayActorID, forwardedCreate)
+
+	f.Fuzz(func(t *testing.T, body []byte, signatureHeader string, digestHeader string) {
+
+		request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", strings.NewReader(string(body)))
+		request.Header.Set("Date", "Mon, 01 Dec 2026 00:00:00 GMT")
+
+		if signatureHeader != "" {
+			request.Header["Signature"] = []string{signatureHeader}
+		}
+
+		if digestHeader != "" {
+			request.Header["Digest"] = []string{digestHeader}
+		}
+
+		activity, signature, err := ReceiveSigned(request, streams.NewNilClient(), WithPublicKeyFinder(keyFinder))
+
+		// RULE: The fuzzer holds no private key, so every request is refused
+		require.Error(t, err)
+		require.True(t, activity.IsNil())
+		require.Empty(t, signature.ActorID())
+	})
+}

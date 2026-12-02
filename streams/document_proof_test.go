@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/benpate/hannibal/vocab"
@@ -223,5 +224,68 @@ func TestDocument_RemoveProperty(t *testing.T) {
 
 		empty := Document{}
 		require.NotPanics(t, func() { empty.RemoveProperty(vocab.PropertyName) })
+	})
+}
+
+// FuzzDocument_ProofAccessors confirms that no document makes the proof and key readers panic
+// or load anything, that ID returns the stored value untouched, and that RemoveProperty
+// removes a property from a copy without changing the original
+func FuzzDocument_ProofAccessors(f *testing.F) {
+
+	f.Add([]byte(`{"id":"https://example.com/a","proof":{"type":"DataIntegrityProof","verificationMethod":"https://example.com/a#k","proofValue":"z1","created":"2023-02-24T23:36:38Z"}}`))
+	f.Add([]byte(`{"id":"<b>&amp;</b>","assertionMethod":[{"id":7,"controller":["x"],"publicKeyMultibase":{}},"https://example.com/k",null]}`))
+	f.Add([]byte(`{"@id":" a b ","proof":[[{"expires":1}]],"assertionMethod":"x"}`))
+	f.Add([]byte(`[{"id":"first","proof":"x"},{"id":"second"}]`))
+	f.Add([]byte(`"https://example.com/bare"`))
+	f.Add([]byte(`{"id":{"id":"nested"},"proof":{"proof":{"proof":null}}}`))
+	f.Add([]byte(`null`))
+
+	f.Fuzz(func(t *testing.T, body []byte) {
+
+		// RULE: A Document with no client loads nothing, so every reader below works on what is here
+		document, err := ParseDocument(body)
+
+		if err != nil {
+			return
+		}
+
+		before, err := json.Marshal(document)
+		require.NoError(t, err)
+
+		// No reader panics, whatever shape the value has
+		proof := document.Proof()
+		_ = document.HasProof()
+		_ = proof.Cryptosuite()
+		_ = proof.ProofPurpose()
+		_ = proof.ProofValue()
+		_ = proof.Created()
+		_ = proof.Expires()
+		_ = proof.VerificationMethod().ID()
+		_ = document.UnsafeString()
+
+		for method := range document.AssertionMethod().Range() {
+			_ = method.ID()
+			_ = method.Controller().UnsafeString()
+			_ = method.PublicKeyMultibase()
+		}
+
+		// An ID that is stored as a string is returned exactly as written
+		if stored, isString := document.Map()[vocab.PropertyID].(string); isString && document.IsMap() {
+			require.Equal(t, stored, document.ID())
+		}
+
+		// RemoveProperty changes a copy, and never the original
+		copied := document.Clone()
+		copied.RemoveProperty(vocab.PropertyProof)
+		copied.RemoveProperty(vocab.PropertyID)
+
+		if copied.IsMap() {
+			require.NotContains(t, copied.Map(), vocab.PropertyProof)
+			require.NotContains(t, copied.Map(), vocab.PropertyID)
+		}
+
+		after, err := json.Marshal(document)
+		require.NoError(t, err)
+		require.Equal(t, string(before), string(after))
 	})
 }

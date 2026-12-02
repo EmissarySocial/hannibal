@@ -68,7 +68,7 @@ func TestWithPublicKeyFinder(t *testing.T) {
 }
 
 // signedActivity returns a signed POST of an activity from the given actor, and the finder for its key
-func signedActivity(t *testing.T, actorID string, body string) (*http.Request, sigs.PublicKeyFinder) {
+func signedActivity(t testing.TB, actorID string, body string) (*http.Request, sigs.PublicKeyFinder) {
 
 	t.Helper()
 
