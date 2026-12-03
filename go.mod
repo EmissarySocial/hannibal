@@ -5,8 +5,8 @@ go 1.27.4
 require (
 	github.com/benpate/derp v0.50.0
 	github.com/benpate/re v0.7.0
-	github.com/benpate/remote v0.30.0
-	github.com/benpate/rosetta v0.50.0
+	github.com/benpate/remote v0.31.0
+	github.com/benpate/rosetta v0.51.0
 	github.com/benpate/turbine v0.15.0
 	github.com/benpate/uri v0.10.0
 	github.com/gowebpki/jcs v1.0.2
@@ -19,7 +19,6 @@ require (
 require (
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/benpate/exp v0.12.0 // indirect
-	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
