@@ -13,7 +13,7 @@ import (
 // document's addressees. The Delete names the document by its id.
 func (actor *Actor) SendDelete(document streams.Document) {
 
-	const location = "hannibal.outbox.actor.SendDelete"
+	const location = "hannibal.outbox.Actor.SendDelete"
 
 	documentID := document.ID()
 

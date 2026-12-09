@@ -242,7 +242,7 @@ func (verifier *Verifier) maxBodySize() int64 {
 // Verifier's hash algorithms, returning nil if any one of them matches.
 func (verifier *Verifier) verifyWithKey(request *http.Request, signature Signature, certificate string) error {
 
-	const location = "hannibal.sigs.Verify"
+	const location = "hannibal.sigs.verifyWithKey"
 
 	// Decode the PEM certificate into a public key
 	publicKey, err := DecodePublicPEM(certificate)

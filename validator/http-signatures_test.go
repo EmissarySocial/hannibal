@@ -61,7 +61,7 @@ func TestDefaultKeyFinder_UsesANetworkClient(t *testing.T) {
 		locations = append(locations, derp.Location(inner))
 	}
 
-	require.Contains(t, locations, "hannibal.streams.Client.Load")
+	require.Contains(t, locations, "hannibal.streams.DefaultClient.Load")
 	require.NotContains(t, locations, "hannibal.streams.NilClient.Load")
 }
 

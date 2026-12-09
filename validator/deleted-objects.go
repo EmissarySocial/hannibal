@@ -22,7 +22,7 @@ func NewDeletedObject() DeletedObject {
 // Validate implements the Validator interface, which performs the actual validation.
 func (v DeletedObject) Validate(_ *http.Request, activity *streams.Document) Result {
 
-	const location = "hannibal.validator.DeletedObject"
+	const location = "hannibal.validator.DeletedObject.Validate"
 
 	// Only validate "Delete" activities
 	if activity.Type() != vocab.ActivityTypeDelete {

@@ -24,7 +24,7 @@ import (
 // https://www.w3.org/TR/activitypub/#delivery
 func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
-	const location = "hannibal.outbox.actor.Send"
+	const location = "hannibal.outbox.Actor.Send"
 
 	// RULE: No recipient may see who was blind-copied, so one stripped copy is sent to everyone
 	stripped, err := hannibal.StripBlindRecipients(message)
@@ -86,7 +86,7 @@ func (actor *Actor) SendOne(recipientID string, message mapof.Any) error {
 // sendStripped delivers a message that holds no blind recipients to one recipient's inbox
 func (actor *Actor) sendStripped(recipientID string, message map[string]any) error {
 
-	const location = "hannibal.outbox.actor.sendStripped"
+	const location = "hannibal.outbox.Actor.sendStripped"
 
 	// Use the recipientID to look up their inbox URL
 	recipient := streams.NewDocument(recipientID, streams.WithClient(actor.getClient()))

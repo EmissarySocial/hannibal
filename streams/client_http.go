@@ -25,7 +25,7 @@ func NewDefaultClient(options ...remote.Option) Client {
 // from a remote server, with no caching or other processing.
 func (client DefaultClient) Load(url string, options ...any) (Document, error) {
 
-	const location = "hannibal.streams.Client.Load"
+	const location = "hannibal.streams.DefaultClient.Load"
 
 	result := make(map[string]any)
 

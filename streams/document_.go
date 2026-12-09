@@ -277,7 +277,7 @@ func (document Document) Int() int {
 // Load retrieves a JSON-LD document from its remote server
 func (document Document) Load(options ...any) (Document, error) {
 
-	const location = "hannibal.streams.document.Load"
+	const location = "hannibal.streams.Document.Load"
 
 	// Get the document ID
 	documentID := document.ID()

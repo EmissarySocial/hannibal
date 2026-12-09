@@ -21,7 +21,7 @@ func ApplyDigest(request *http.Request, digestName string, digestFunc DigestFunc
 // applyDigest adds a Digest header for a body of no more than maxBytes
 func applyDigest(request *http.Request, maxBytes int64, digestName string, digestFunc DigestFunc) error {
 
-	const location = "hannibal.sigs.ApplyDigest"
+	const location = "hannibal.sigs.applyDigest"
 
 	if request == nil {
 		return derp.Internal(location, "Request cannot be nil")
@@ -55,7 +55,7 @@ func VerifyDigest(request *http.Request, allowedHashes ...crypto.Hash) error {
 // verifyDigest verifies the Digest header against a body of no more than maxBytes
 func verifyDigest(request *http.Request, maxBytes int64, allowedHashes ...crypto.Hash) error {
 
-	const location = "hannibal.sigs.VerifyDigest"
+	const location = "hannibal.sigs.verifyDigest"
 
 	// NILCHECK: Request cannot be nil
 	if request == nil {
