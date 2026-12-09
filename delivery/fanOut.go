@@ -51,7 +51,7 @@ func (pipeline Pipeline) FanOut(args mapof.Any) queue.Result {
 	// recipient whose first is still waiting, because each task has a signature.
 	for _, recipientURL := range recipients {
 		if err := pipeline.publish(actorID, recipientURL, message); err != nil {
-			return queue.Error(derp.Wrap(err, location, "Queueing delivery", "recipient: "+recipientURL))
+			return queue.Error(derp.Wrap(err, location, "Queueing delivery", "recipient: "+reportedRecipient(recipientURL)))
 		}
 	}
 

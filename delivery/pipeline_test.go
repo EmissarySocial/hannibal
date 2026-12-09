@@ -355,6 +355,35 @@ func TestFanOut_RetryQueuesTheSameSignatures(t *testing.T) {
 	require.NotEqual(t, recorder.tasks[0].Signature, recorder.tasks[1].Signature)
 }
 
+// TestFanOut_EmailErrorNamesNoAddress verifies that an email recipient who cannot be queued fails
+// the fan-out, so that it is retried, and that the error does not carry the address
+func TestFanOut_EmailErrorNamesNoAddress(t *testing.T) {
+
+	taskQueue, recorder := newRecordingQueue()
+	collections := &testCollections{members: map[string][]string{testFollowers: {"mailto:dana@example.org"}}}
+
+	pipeline := New(taskQueue, &documentClient{}, testSigners,
+		WithCollections(collections),
+		WithEmail(func(string, string, map[string]any) error {
+			return derp.Internal("test", "Database is down")
+		}),
+	)
+
+	activity := mapof.Any{"id": testActor + "/1", "actor": testActor, "to": []any{testFollowers}}
+
+	result := pipeline.FanOut(mapof.Any{"activity": activity})
+	require.Equal(t, queue.ResultStatusError, result.Status, "the fan-out is retried")
+	require.Empty(t, recorder.tasks)
+
+	// The error names the recipient by scheme, in every form a reporter stores
+	printed, err := json.Marshal(result.Error)
+	require.NoError(t, err)
+
+	require.Contains(t, string(printed), "recipient: mailto:")
+	require.NotContains(t, string(printed), "dana@example.org")
+	require.NotContains(t, result.Error.Error(), "dana@example.org")
+}
+
 // TestFanOut_CollectionErrorQueuesNothing verifies that a collection that cannot be read fails
 // the fan-out before any task is queued, so that the retry reaches everyone
 func TestFanOut_CollectionErrorQueuesNothing(t *testing.T) {

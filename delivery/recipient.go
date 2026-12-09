@@ -30,6 +30,17 @@ func IsEmail(recipientURL string) bool {
 	return strings.HasPrefix(recipientURL, schemeMailto)
 }
 
+// reportedRecipient returns a recipient URL in the form an error may carry: an email recipient by
+// its scheme alone, because the address belongs to a person, and any other recipient whole
+func reportedRecipient(recipientURL string) string {
+
+	if IsEmail(recipientURL) {
+		return schemeMailto
+	}
+
+	return recipientURL
+}
+
 // HostOf returns the hostname of a URL in lower case, without its port, and an empty string
 // for anything that is not a URL with a host. It is the key that a host's health is kept under.
 func HostOf(value string) string {
