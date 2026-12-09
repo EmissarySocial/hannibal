@@ -57,7 +57,7 @@ One proof normally costs two requests at most: the actor, and the key when the a
 
 `Verify` answers with one of three kinds of error, so a caller can tell them apart:
 
-- **A 422 (`derp.IsValidationError`)** is a document that cannot be judged at all: it is not one object, it names no single actor, its `actor` and `attributedTo` disagree, its actor is not an address that can be loaded, or it does not carry exactly one proof.
+- **A 422 (`derp.IsValidation`)** is a document that cannot be judged at all: it is not one object, it names no single actor, its `actor` and `attributedTo` disagree, its actor is not an address that can be loaded, or it does not carry exactly one proof.
 - **A 403 (`derp.IsForbidden`)** is a proof that was judged and refused: the wrong key, the wrong origin, the wrong cryptosuite, an expired proof, a document that cannot be canonicalized, or a signature that does not match.
 - **Any other code** is the client's own, from a load that failed. Retry an unreachable actor, and drop the other two.
 

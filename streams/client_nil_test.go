@@ -19,7 +19,7 @@ func TestNilClient_Load(t *testing.T) {
 			document, err := NewNilClient().Load(url, "an option", 7)
 
 			require.Error(t, err)
-			require.True(t, derp.IsInternalServerError(err))
+			require.True(t, derp.IsInternal(err))
 			require.True(t, document.IsNil())
 			require.Empty(t, document.ID())
 		})
@@ -57,7 +57,7 @@ func TestDocument_WithoutClient(t *testing.T) {
 			// An explicit load reports the failure
 			loaded, err := document.Load()
 			require.Error(t, err)
-			require.True(t, derp.IsInternalServerError(err))
+			require.True(t, derp.IsInternal(err))
 			require.True(t, loaded.IsNil())
 
 			// The loads that hide inside getters read as empty, and do not panic

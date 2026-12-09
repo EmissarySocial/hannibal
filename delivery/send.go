@@ -361,7 +361,7 @@ func (pipeline Pipeline) result(host string, queuedAt int64, sendError error) qu
 	}
 
 	// RULE: A server error or a timeout says that the host is in trouble, so the delivery is retried
-	if derp.IsServerError(sendError) || derp.IsTimeoutError(sendError) {
+	if derp.IsServerError(sendError) || derp.IsTimeout(sendError) {
 		return queue.Error(derp.Wrap(sendError, location, "Host could not accept the delivery", "host: "+host))
 	}
 

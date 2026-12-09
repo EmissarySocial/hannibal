@@ -377,7 +377,7 @@ func TestSign_UnsafeIntegers(t *testing.T) {
 	for name, value := range refused {
 		t.Run("Refused/"+name, func(t *testing.T) {
 			signed, err := Sign(mapof.Any{vocab.PropertyType: "Create", "value": value}, vectorKeyID, privateKey, time.Now())
-			require.True(t, derp.IsInternalServerError(err))
+			require.True(t, derp.IsInternal(err))
 			require.Nil(t, signed)
 		})
 	}

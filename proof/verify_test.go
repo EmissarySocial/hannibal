@@ -806,7 +806,7 @@ func TestVerify_Refuses(t *testing.T) {
 			switch {
 
 			case testCase.malformed:
-				require.True(t, derp.IsValidationError(err), derp.Message(err))
+				require.True(t, derp.IsValidation(err), derp.Message(err))
 
 			case derp.IsNotFound(err):
 
@@ -895,8 +895,8 @@ func TestVerifySignature_Key(t *testing.T) {
 	require.True(t, derp.IsForbidden(VerifySignature(signed, otherKey, time.Now())))
 
 	// A key of the wrong length is the caller's mistake, and would make ed25519.Verify panic
-	require.True(t, derp.IsInternalServerError(VerifySignature(signed, publicKey[:31], time.Now())))
-	require.True(t, derp.IsInternalServerError(VerifySignature(signed, nil, time.Now())))
+	require.True(t, derp.IsInternal(VerifySignature(signed, publicKey[:31], time.Now())))
+	require.True(t, derp.IsInternal(VerifySignature(signed, nil, time.Now())))
 }
 
 // TestFindEd25519PublicKey_Actor confirms that an actor with no id, or no keys, publishes none
@@ -1012,11 +1012,11 @@ func TestVerify_NotASingleObject(t *testing.T) {
 			document := streams.NewDocument(value, streams.WithClient(actors))
 
 			signerID, err := Verify(document)
-			require.True(t, derp.IsValidationError(err), derp.Message(err))
+			require.True(t, derp.IsValidation(err), derp.Message(err))
 			require.Empty(t, signerID)
 			require.Empty(t, actors.calls)
 
-			require.True(t, derp.IsValidationError(VerifySignature(document, publicKey, time.Now())))
+			require.True(t, derp.IsValidation(VerifySignature(document, publicKey, time.Now())))
 			require.Empty(t, actors.calls)
 		})
 	}

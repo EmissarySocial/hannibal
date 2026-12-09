@@ -23,7 +23,7 @@ func TestSender_New_NilQueue(t *testing.T) {
 
 	err := sender.Send(mapof.Any{})
 	require.Error(t, err)
-	require.True(t, derp.IsInternalServerError(err))
+	require.True(t, derp.IsInternal(err))
 }
 
 // TestSender_Send confirms Send enqueues a single "send to all recipients" task.
