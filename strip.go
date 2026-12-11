@@ -14,7 +14,7 @@ func StripBlindRecipients(document map[string]any) (map[string]any, error) {
 
 	// RULE: The strip works on a copy that shares nothing with the original, because the
 	// fan-out and the stored document still need their blind recipients
-	result, err := deep.Copy(document)
+	result, err := deep.Clone(document)
 
 	if err != nil {
 		return nil, derp.Wrap(err, location, "Unable to copy document")
