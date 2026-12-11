@@ -66,7 +66,7 @@ func (value String) Raw() any {
 	return string(value)
 }
 
-// Clone returns a deep copy of the value
-func (value String) Clone() Value {
-	return value
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (value String) Clone() (Value, error) {
+	return value, nil
 }

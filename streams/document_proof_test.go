@@ -209,7 +209,8 @@ func TestDocument_RemoveProperty(t *testing.T) {
 
 	t.Run("CloneKeepsTheOriginal", func(t *testing.T) {
 		original := NewDocument(map[string]any{vocab.PropertyID: "id", vocab.PropertyProof: map[string]any{"type": "x"}})
-		copied := original.Clone()
+		copied, err := original.Clone()
+		require.NoError(t, err)
 		copied.RemoveProperty(vocab.PropertyProof)
 		require.True(t, original.HasProof())
 		require.False(t, copied.HasProof())
@@ -275,7 +276,8 @@ func FuzzDocument_ProofAccessors(f *testing.F) {
 		}
 
 		// RemoveProperty changes a copy, and never the original
-		copied := document.Clone()
+		copied, err := document.Clone()
+		require.NoError(t, err)
 		copied.RemoveProperty(vocab.PropertyProof)
 		copied.RemoveProperty(vocab.PropertyID)
 

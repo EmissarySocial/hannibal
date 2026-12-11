@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/benpate/hannibal/datetime"
+	"github.com/benpate/rosetta/deep"
 )
 
 // Time is a property Value that wraps a timestamp.
@@ -69,7 +70,17 @@ func (value Time) Raw() any {
 	return time.Time(value)
 }
 
-// Clone returns a deep copy of the value
-func (value Time) Clone() Value {
-	return value
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (value Time) Clone() (Value, error) {
+	return value, nil
 }
+
+// DeepClone returns this value to deep.Clone, which would otherwise refuse the pointer inside it.
+func (value Time) DeepClone(_ deep.Counter) (any, error) {
+
+	// A timestamp cannot be changed in place, so the location it points to is safe to share
+	return value, nil
+}
+
+// Verify that Time satisfies the deep.Cloner interface.
+var _ deep.Cloner = Time{}

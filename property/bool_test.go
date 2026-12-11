@@ -31,7 +31,7 @@ func TestBool(t *testing.T) {
 	assert.Equal(t, true, value.Raw())
 	assert.Equal(t, "true", value.String())
 	assert.Equal(t, map[string]any{}, value.Map())
-	assert.Equal(t, value, value.Clone())
+	assert.Equal(t, value, requireClone(t, value))
 }
 
 // TestBool_IsNil confirms Bool reports nil only when false (its zero value).

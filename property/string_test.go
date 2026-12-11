@@ -65,5 +65,5 @@ func TestString_Map(t *testing.T) {
 // immutable, so the clone is trivially independent).
 func TestString_Clone(t *testing.T) {
 	value := String("hello")
-	assert.Equal(t, value, value.Clone())
+	assert.Equal(t, value, requireClone(t, value))
 }

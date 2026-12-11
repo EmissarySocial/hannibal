@@ -38,8 +38,8 @@ type Value interface {
 	// Raw returns the raw, unwrapped value being stored
 	Raw() any
 
-	// Clone returns a deep copy of a value
-	Clone() Value
+	// Clone returns a deep copy of a value, or an error if it holds something that cannot be copied
+	Clone() (Value, error)
 }
 
 // NewValue wraps an arbitrary Go value in the matching property.Value implementation.

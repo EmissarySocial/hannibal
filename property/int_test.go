@@ -28,7 +28,7 @@ func TestInt(t *testing.T) {
 	assert.Equal(t, 42, value.Raw())
 	assert.Equal(t, "42", value.String())
 	assert.Equal(t, map[string]any{}, value.Map())
-	assert.Equal(t, value, value.Clone())
+	assert.Equal(t, value, requireClone(t, value))
 }
 
 // TestInt_IsNil confirms Int reports nil only at its zero value.

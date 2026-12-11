@@ -10,6 +10,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// requireClone returns a clone of the value, and fails the test if Clone returns an error.
+func requireClone(t *testing.T, value Value) Value {
+	t.Helper()
+
+	clone, err := value.Clone()
+	require.NoError(t, err, "cloning %T", value)
+
+	return clone
+}
+
 // TestNewValue confirms NewValue wraps every supported raw type into the
 // matching property.Value implementation.
 func TestNewValue(t *testing.T) {

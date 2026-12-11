@@ -168,10 +168,20 @@ func VerifySignature(document streams.Document, publicKey ed25519.PublicKey, now
 	}
 
 	// Split a copy of the document into the part that was signed and the options it was signed with
-	unsecured := document.Head().Clone()
+	unsecured, err := document.Head().Clone()
+
+	if err != nil {
+		return derp.Wrap(err, location, "Copying document")
+	}
+
 	unsecured.RemoveProperty(vocab.PropertyProof)
 
-	configuration := proof.Clone()
+	configuration, err := proof.Clone()
+
+	if err != nil {
+		return derp.Wrap(err, location, "Copying proof")
+	}
+
 	configuration.RemoveProperty(vocab.PropertyProofValue)
 
 	// RULE: The proof's @context must begin the document's, and is the one that was hashed

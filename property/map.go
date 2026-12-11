@@ -1,8 +1,10 @@
 package property
 
 import (
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/convert"
+	"github.com/benpate/rosetta/deep"
 )
 
 // Map is a property Value that wraps a string-keyed map.
@@ -59,11 +61,37 @@ func (value Map) Raw() any {
 	return map[string]any(value)
 }
 
-// Clone returns a deep copy of this value. Nested containers are cloned too, so no container in
-// the result is shared with the original.
-func (value Map) Clone() Value {
-	return Map(cloneMap(value))
+// Clone returns a deep copy of this value, which shares no map or slice with the original.
+func (value Map) Clone() (Value, error) {
+
+	const location = "hannibal.property.Map.Clone"
+
+	result, err := deep.Clone(value)
+
+	if err != nil {
+		return Nil{}, derp.Wrap(err, location, "Unable to copy map")
+	}
+
+	// Seeing double
+	return result, nil
 }
+
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (value Map) DeepClone(counter deep.Counter) (any, error) {
+
+	// RULE: Clone the underlying map, because deep would call this method again on a Map
+	result, err := deep.CloneWith(map[string]any(value), counter.Next())
+
+	// The error is returned as it is, because deep.Clone wraps it once at the top of the walk
+	if err != nil {
+		return nil, err
+	}
+
+	return Map(result), nil
+}
+
+// Verify that Map satisfies the deep.Cloner interface.
+var _ deep.Cloner = Map{}
 
 /******************************************
  * IsMapper Interface

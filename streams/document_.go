@@ -161,15 +161,27 @@ func (document Document) Value() any {
 	return document.getValue().Raw()
 }
 
-// Clone returns a deep copy of the Document.
-func (document Document) Clone() Document {
+// Clone returns a deep copy of the Document, or an error if its value holds something that
+// cannot be copied. The copy keeps the original's Client.
+func (document Document) Clone() (Document, error) {
 
-	return Document{
+	const location = "hannibal.streams.Document.Clone"
+
+	value, err := document.getValue().Clone()
+
+	if err != nil {
+		return NilDocument(), derp.Wrap(err, location, "Unable to copy document")
+	}
+
+	result := Document{
 		client:     document.client,
 		httpHeader: document.httpHeader.Clone(),
-		value:      document.getValue().Clone(),
+		value:      value,
 		Metadata:   document.Metadata.Clone(),
 	}
+
+	// Seeing double
+	return result, nil
 }
 
 // Get returns a sub-property of the current document

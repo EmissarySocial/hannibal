@@ -5,20 +5,15 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/require"
 )
 
-// The two invariants every clone must satisfy, whatever the input shape:
-//
-//  1. EQUALITY  -- the clone is deeply equal to the original, with concrete types preserved.
-//  2. INDEPENDENCE -- the clone shares no mutable container with the original, at any depth.
-//
-// Independence is checked structurally, by walking both trees in parallel and asserting that no
-// container in one is the same underlying object as its counterpart in the other. That is
-// stronger than mutate-and-compare: it catches sharing even in branches a mutation never reaches.
+// Every clone must be deeply equal to the original, with every type kept, and share no map,
+// slice, or byte slice with it at any depth. Sharing is checked by walking both trees.
 
 // FuzzClone_JSON drives the clone with arbitrary JSON documents -- the shape this package actually
 // sees on the wire. JSON yields map[string]any, []any, string, float64, bool, and nil.
@@ -43,10 +38,10 @@ func FuzzClone_JSON(f *testing.F) {
 		switch typed := parsed.(type) {
 
 		case map[string]any:
-			assertCloneInvariants(t, Map(typed), Map(typed).Clone())
+			assertCloneInvariants(t, Map(typed))
 
 		case []any:
-			assertCloneInvariants(t, Slice(typed), Slice(typed).Clone())
+			assertCloneInvariants(t, Slice(typed))
 
 		default:
 			t.Skip() // scalar top level; Map/Slice clone is not involved
@@ -54,10 +49,8 @@ func FuzzClone_JSON(f *testing.F) {
 	})
 }
 
-// FuzzClone_Structure builds documents from the fuzz input using every container and scalar type
-// cloneChild knows about -- including the ones JSON cannot express (int64, mapof.Any, sliceof.Any,
-// property.Value children, byte slices, and named container types that hit the reflection
-// fallback).
+// FuzzClone_Structure builds documents from the fuzz input, using container and scalar types that
+// JSON cannot express, such as int64, mapof.Any, property Values, byte slices, and named types.
 func FuzzClone_Structure(f *testing.F) {
 
 	f.Add([]byte{0}, uint8(1))
@@ -73,11 +66,11 @@ func FuzzClone_Structure(f *testing.F) {
 		}
 
 		// Cap the depth so the generator cannot build something pathological enough to make the
-		// test itself the bottleneck. TestClone_DeeplyNested covers real depth separately.
+		// test itself the bottleneck. TestMap_Clone_DeeplyNested covers real depth separately.
 		generator := &structureGenerator{seed: seed, maxDepth: int(depth % 6)}
 		original := generator.buildMap(0)
 
-		assertCloneInvariants(t, Map(original), Map(original).Clone())
+		assertCloneInvariants(t, Map(original))
 	})
 }
 
@@ -85,10 +78,13 @@ func FuzzClone_Structure(f *testing.F) {
  * Invariant checking
  ******************************************/
 
-// assertCloneInvariants asserts both clone invariants: deep equality and total container
-// independence.
-func assertCloneInvariants(t *testing.T, original Value, clone Value) {
+// assertCloneInvariants clones the original, and asserts that the clone is deeply equal to it
+// and shares no container with it.
+func assertCloneInvariants(t *testing.T, original Value) {
 	t.Helper()
+
+	clone, err := original.Clone()
+	require.NoError(t, err, "a document built from JSON or simple values must always copy")
 
 	originalRaw := original.Raw()
 	cloneRaw := clone.Raw()
@@ -100,12 +96,7 @@ func assertCloneInvariants(t *testing.T, original Value, clone Value) {
 	assertNoSharedContainers(t, originalRaw, cloneRaw, "$")
 }
 
-// equivalent reports whether two values carry the same content, with concrete types preserved.
-//
-// There is exactly one permitted type difference, and it is the documented one: cloneChild's
-// reflection fallback cannot reconstruct an arbitrary named container type, so a named map or
-// slice (primitive.A, primitive.M, map[string]string) legitimately clones to the plain
-// map[string]any / []any. Every other type change is a defect.
+// equivalent reports whether two values carry the same content, with every type kept.
 func equivalent(original any, clone any) bool {
 
 	originalValue := reflect.ValueOf(original)
@@ -115,13 +106,14 @@ func equivalent(original any, clone any) bool {
 		return originalValue.IsValid() == cloneValue.IsValid()
 	}
 
+	// RULE: A clone keeps the type of every value, including named containers
+	if originalValue.Type() != cloneValue.Type() {
+		return false
+	}
+
 	switch originalValue.Kind() {
 
 	case reflect.Map:
-		if !typeIsPreservedOrNormalized(originalValue.Type(), cloneValue.Type(), reflect.TypeOf(map[string]any(nil))) {
-			return false
-		}
-
 		if originalValue.Len() != cloneValue.Len() {
 			return false
 		}
@@ -135,15 +127,6 @@ func equivalent(original any, clone any) bool {
 		return true
 
 	case reflect.Slice:
-		// Byte slices are data: they must come through byte-for-byte, and with their own type.
-		if originalValue.Type().Elem().Kind() == reflect.Uint8 {
-			return reflect.DeepEqual(original, clone)
-		}
-
-		if !typeIsPreservedOrNormalized(originalValue.Type(), cloneValue.Type(), reflect.TypeOf([]any(nil))) {
-			return false
-		}
-
 		if originalValue.Len() != cloneValue.Len() {
 			return false
 		}
@@ -175,8 +158,7 @@ func assertNoSharedContainers(t *testing.T, original any, clone any, path string
 	switch originalValue.Kind() {
 
 	case reflect.Map:
-		// A byte slice is data, and an empty map may legitimately share the zero-size allocation,
-		// so only non-empty maps are required to be distinct objects.
+		// An empty map may share the zero-size allocation, so only a non-empty one must differ
 		if originalValue.Len() > 0 {
 			require.NotEqual(t, originalValue.Pointer(), cloneValue.Pointer(),
 				"map at %s is shared between original and clone", path)
@@ -191,11 +173,7 @@ func assertNoSharedContainers(t *testing.T, original any, clone any, path string
 		}
 
 	case reflect.Slice:
-		// Byte slices are passed through by design -- they are data, not containers.
-		if originalValue.Type().Elem().Kind() == reflect.Uint8 {
-			return
-		}
-
+		// Byte slices are checked too, because a shared one changes with its original
 		if originalValue.Len() > 0 {
 			require.NotEqual(t, originalValue.Pointer(), cloneValue.Pointer(),
 				"slice at %s is shared between original and clone", path)
@@ -206,12 +184,6 @@ func assertNoSharedContainers(t *testing.T, original any, clone any, path string
 				cloneValue.Index(index).Interface(), fmt.Sprintf("%s[%d]", path, index))
 		}
 	}
-}
-
-// typeIsPreservedOrNormalized allows a cloned container to keep its original type, or to have
-// been normalized to the plain container type by the reflection fallback.
-func typeIsPreservedOrNormalized(originalType reflect.Type, cloneType reflect.Type, plainType reflect.Type) bool {
-	return (cloneType == originalType) || (cloneType == plainType)
 }
 
 /******************************************
@@ -291,7 +263,7 @@ func (generator *structureGenerator) buildValue(depth int) any {
 // buildScalar creates one leaf value, covering the scalar types a document can carry.
 func (generator *structureGenerator) buildScalar(choice byte) any {
 
-	switch choice % 9 {
+	switch choice % 11 {
 
 	case 0:
 		return nil
@@ -316,6 +288,12 @@ func (generator *structureGenerator) buildScalar(choice byte) any {
 
 	case 7:
 		return String(fmt.Sprintf("propertyString-%d", choice))
+
+	case 8:
+		return Time(time.Unix(int64(choice)*1_000_000, 0).UTC())
+
+	case 9:
+		return json.RawMessage(fmt.Sprintf(`{"raw":%d}`, choice))
 
 	default:
 		return Int64(int64(choice))

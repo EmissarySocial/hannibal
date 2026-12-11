@@ -3,8 +3,11 @@ package property
 import (
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/vocab"
+	"github.com/benpate/rosetta/deep"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestSlice exercises the Value contract for a populated Slice.
@@ -95,7 +98,7 @@ func TestSlice_SetEmpty(t *testing.T) {
 func TestSlice_Clone(t *testing.T) {
 
 	original := Slice{"a", "b", "c"}
-	clone := original.Clone()
+	clone := requireClone(t, original)
 
 	// The clone starts out equal to the original.
 	assert.Equal(t, original.Raw(), clone.Raw())
@@ -103,4 +106,102 @@ func TestSlice_Clone(t *testing.T) {
 	// Mutating the clone's backing array must NOT affect the original.
 	clone.Raw().([]any)[0] = "MUTATED"
 	assert.Equal(t, "a", original[0], "Clone() must return an independent copy")
+}
+
+// TestSlice_CloneIsDeep confirms that no nested container is shared with the original.
+func TestSlice_CloneIsDeep(t *testing.T) {
+
+	original := Slice{
+		"scalar",
+		map[string]any{"nested": "original"},
+		[]any{map[string]any{"nested": "original"}},
+	}
+
+	clone := requireClone(t, original).(Slice)
+
+	clone[1].(map[string]any)["nested"] = "MUTATED"
+	clone[2].([]any)[0].(map[string]any)["nested"] = "MUTATED"
+
+	assert.Equal(t, "original", original[1].(map[string]any)["nested"])
+	assert.Equal(t, "original", original[2].([]any)[0].(map[string]any)["nested"])
+	assert.Equal(t, "scalar", original[0])
+}
+
+// TestSlice_Clone_EmptyAndNil confirms an empty slice copies to an empty slice, and a nil
+// slice stays nil.
+func TestSlice_Clone_EmptyAndNil(t *testing.T) {
+	assert.Equal(t, Slice{}, requireClone(t, Slice{}))
+	assert.Equal(t, Slice(nil), requireClone(t, Slice(nil)))
+}
+
+// TestSlice_Clone_Refused confirms that a value deep cannot copy is an error, including a
+// slice that contains itself.
+func TestSlice_Clone_Refused(t *testing.T) {
+
+	t.Run("Pointer", func(t *testing.T) {
+		clone, err := Slice{&struct{ Name string }{}}.Clone()
+		require.Error(t, err)
+		assert.True(t, derp.IsInternal(err))
+		assert.Equal(t, Nil{}, clone)
+	})
+
+	t.Run("Cycle", func(t *testing.T) {
+		original := Slice{nil}
+		original[0] = original
+
+		clone, err := original.Clone()
+		require.Error(t, err)
+		assert.Equal(t, Nil{}, clone)
+	})
+}
+
+// TestSlice_DeepClone confirms deep.Clone calls Slice.DeepClone wherever a Slice is held, and that
+// each copy keeps the Slice type and shares nothing with the original.
+func TestSlice_DeepClone(t *testing.T) {
+
+	t.Run("TopLevel", func(t *testing.T) {
+		original := Slice{map[string]any{"value": "original"}}
+
+		clone, err := deep.Clone(original)
+		require.NoError(t, err)
+
+		clone[0].(map[string]any)["value"] = "MUTATED"
+		assert.Equal(t, "original", original[0].(map[string]any)["value"])
+	})
+
+	t.Run("InAnySlice", func(t *testing.T) {
+		inner := Slice{"original"}
+
+		clone, err := deep.Clone([]any{inner})
+		require.NoError(t, err)
+
+		copied, isSlice := clone[0].(Slice)
+		require.True(t, isSlice, "a Slice in a []any must copy to a Slice, not %T", clone[0])
+
+		copied[0] = "MUTATED"
+		assert.Equal(t, "original", inner[0])
+	})
+
+	t.Run("InAnyMap", func(t *testing.T) {
+		inner := Slice{"original"}
+
+		clone, err := deep.Clone(map[string]any{"inner": inner})
+		require.NoError(t, err)
+
+		copied, isSlice := clone["inner"].(Slice)
+		require.True(t, isSlice, "a Slice in a map[string]any must copy to a Slice, not %T", clone["inner"])
+
+		copied[0] = "MUTATED"
+		assert.Equal(t, "original", inner[0])
+	})
+
+	t.Run("InTypedSlice", func(t *testing.T) {
+		inner := Slice{"original"}
+
+		clone, err := deep.Clone([]Slice{inner})
+		require.NoError(t, err)
+
+		clone[0][0] = "MUTATED"
+		assert.Equal(t, "original", inner[0])
+	})
 }

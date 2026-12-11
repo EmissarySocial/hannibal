@@ -71,7 +71,7 @@ func (value Int64) Raw() any {
 	return int64(value)
 }
 
-// Clone returns a copy of this value.
-func (value Int64) Clone() Value {
-	return value
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (value Int64) Clone() (Value, error) {
+	return value, nil
 }

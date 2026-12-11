@@ -233,9 +233,22 @@ func TestCarpool_RebindWithoutRoot(t *testing.T) {
 
 	client := NewCarpool().Client(&mockInnerClient{}, testSigner)
 
-	result := client.rebind(streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/actor"}))
+	result, err := client.rebind(streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/actor"}))
 
+	require.NoError(t, err)
 	require.Same(t, client, result.Client())
+}
+
+// TestCarpool_RebindRefused confirms that a shared document that cannot be copied is an error,
+// and is never handed to a second rider uncopied.
+func TestCarpool_RebindRefused(t *testing.T) {
+
+	client := NewCarpool().Client(&mockInnerClient{}, testSigner)
+
+	result, err := client.rebind(streams.NewDocument(map[string]any{"channel": make(chan int)}))
+
+	require.Error(t, err)
+	require.True(t, result.IsNil())
 }
 
 // TestCarpoolClient_Delegates confirms that Save, Delete, and SetRootClient reach the inner client.

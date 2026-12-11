@@ -19,7 +19,7 @@ func TestNil(t *testing.T) {
 	assert.Equal(t, Map{"anything": "kept"}, value.Set("anything", "kept"))
 	assert.Equal(t, Nil{}, value.Head())
 	assert.Equal(t, Nil{}, value.Tail())
-	assert.Equal(t, Nil{}, value.Clone())
+	assert.Equal(t, Nil{}, requireClone(t, value))
 
 	// Nil is empty: zero length, IsNil true, nil Raw, empty string and map.
 	assert.Equal(t, 0, value.Len())

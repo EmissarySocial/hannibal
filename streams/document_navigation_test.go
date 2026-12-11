@@ -201,9 +201,21 @@ func TestDocument_Get_NonURLString(t *testing.T) {
 func TestDocument_Clone(t *testing.T) {
 
 	original := NewDocument(map[string]any{vocab.PropertyName: "original"})
-	clone := original.Clone()
+	clone, err := original.Clone()
+	require.NoError(t, err)
 
 	clone.SetProperty(vocab.PropertyName, "MUTATED")
 
 	assert.Equal(t, "original", original.Get(vocab.PropertyName).String())
+}
+
+// TestDocument_CloneRefused confirms that a document holding a value deep cannot copy is an
+// error, and the copy is a nil Document.
+func TestDocument_CloneRefused(t *testing.T) {
+
+	original := NewDocument(map[string]any{"channel": make(chan int)})
+	clone, err := original.Clone()
+
+	require.Error(t, err)
+	assert.True(t, clone.IsNil())
 }

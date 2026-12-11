@@ -23,7 +23,7 @@ func TestFloat(t *testing.T) {
 	assert.Equal(t, 1, value.Len())
 	assert.Equal(t, 3.14, value.Raw())
 	assert.Equal(t, map[string]any{}, value.Map())
-	assert.Equal(t, value, value.Clone())
+	assert.Equal(t, value, requireClone(t, value))
 
 	// String renders the float via rosetta's converter.
 	assert.Equal(t, "3.14", value.String())

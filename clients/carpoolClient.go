@@ -44,7 +44,14 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 	// RULE: A shared result is never handed out directly.  Each rider gets a copy bound to its
 	// own client stack, so no two callers share maps or sign follow-up loads as each other.
 	if shared {
-		document = client.rebind(document)
+
+		rebound, rebindErr := client.rebind(document)
+
+		if rebindErr != nil {
+			return streams.NilDocument(), derp.Wrap(rebindErr, location, "Copying shared document")
+		}
+
+		document = rebound
 	}
 
 	if err != nil {
@@ -76,7 +83,9 @@ func (client *CarpoolClient) SetRootClient(rootClient streams.Client) {
 }
 
 // rebind returns a deep copy of a shared document, bound to this caller's own client stack
-func (client *CarpoolClient) rebind(document streams.Document) streams.Document {
+func (client *CarpoolClient) rebind(document streams.Document) (streams.Document, error) {
+
+	const location = "hannibal.clients.CarpoolClient.rebind"
 
 	// A stack with no root reported yet resolves follow-up loads through this client
 	var rootClient streams.Client = client
@@ -85,7 +94,15 @@ func (client *CarpoolClient) rebind(document streams.Document) streams.Document 
 		rootClient = client.rootClient
 	}
 
-	return document.Clone().AddOptions(streams.WithClient(rootClient))
+	// Copy the document, so that no two riders share its maps
+	result, err := document.Clone()
+
+	if err != nil {
+		return streams.NilDocument(), derp.Wrap(err, location, "Unable to copy document")
+	}
+
+	// Bound for glory
+	return result.AddOptions(streams.WithClient(rootClient)), nil
 }
 
 // Verify that CarpoolClient satisfies the streams.Client interface.

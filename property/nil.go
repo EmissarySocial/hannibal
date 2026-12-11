@@ -50,7 +50,7 @@ func (value Nil) Raw() any {
 	return nil
 }
 
-// Clone returns a copy of this value.
-func (value Nil) Clone() Value {
-	return Nil{}
+// Clone returns a copy of this value, which holds nothing that can be shared.
+func (value Nil) Clone() (Value, error) {
+	return Nil{}, nil
 }

@@ -37,7 +37,9 @@ func TestDocument_ZeroValue(t *testing.T) {
 	require.True(t, document.Tail().IsNil())
 	require.Empty(t, document.Map())
 	require.Nil(t, document.Value())
-	require.True(t, document.Clone().IsNil())
+	clone, err := document.Clone()
+	require.NoError(t, err)
+	require.True(t, clone.IsNil())
 	require.Empty(t, document.SliceOfString())
 
 	for range document.Range() {

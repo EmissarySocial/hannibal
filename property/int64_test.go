@@ -28,7 +28,7 @@ func TestInt64(t *testing.T) {
 	assert.Equal(t, int64(42), value.Raw())
 	assert.Equal(t, "42", value.String())
 	assert.Equal(t, map[string]any{}, value.Map())
-	assert.Equal(t, value, value.Clone())
+	assert.Equal(t, value, requireClone(t, value))
 }
 
 // TestInt64_IsNil confirms Int64 reports nil only at its zero value.

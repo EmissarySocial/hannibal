@@ -1,5 +1,10 @@
 package property
 
+import (
+	"github.com/benpate/derp"
+	"github.com/benpate/rosetta/deep"
+)
+
 // Slice is a property Value that wraps a slice of values.
 type Slice []any
 
@@ -76,8 +81,34 @@ func (value Slice) Raw() any {
 	return []any(value)
 }
 
-// Clone returns a deep copy of the value. Nested containers are cloned too, so no container in
-// the result is shared with the original.
-func (value Slice) Clone() Value {
-	return Slice(cloneSlice(value))
+// Clone returns a deep copy of this value, which shares no map or slice with the original.
+func (value Slice) Clone() (Value, error) {
+
+	const location = "hannibal.property.Slice.Clone"
+
+	result, err := deep.Clone(value)
+
+	if err != nil {
+		return Nil{}, derp.Wrap(err, location, "Unable to copy slice")
+	}
+
+	// Send in the clones
+	return result, nil
 }
+
+// DeepClone returns a deep copy of this value to deep.Clone, one level below the Counter.
+func (value Slice) DeepClone(counter deep.Counter) (any, error) {
+
+	// RULE: Clone the underlying slice, because deep would call this method again on a Slice
+	result, err := deep.CloneWith([]any(value), counter.Next())
+
+	// The error is returned as it is, because deep.Clone wraps it once at the top of the walk
+	if err != nil {
+		return nil, err
+	}
+
+	return Slice(result), nil
+}
+
+// Verify that Slice satisfies the deep.Cloner interface.
+var _ deep.Cloner = Slice{}
