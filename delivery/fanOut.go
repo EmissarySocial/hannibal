@@ -23,13 +23,23 @@ func (pipeline Pipeline) FanOut(args mapof.Any) queue.Result {
 
 	const location = "hannibal.delivery.Pipeline.FanOut"
 
+	// RULE: A Pipeline is given its signers and queue once, by New, so a retry would find
+	// them missing too, and the task ends here
+	if pipeline.signers == nil {
+		return queue.Failure(derp.Internal(location, "Pipeline has no signers function"))
+	}
+
+	if pipeline.queue == nil {
+		return queue.Failure(derp.Internal(location, "Pipeline has no queue"))
+	}
+
 	// RULE: The Document is made without a client, so reading it loads nothing
 	activity := streams.NewDocument(args.GetMap("activity"))
 
 	// RULE: The activity is sent as the actor that it names, so that actor must be one of ours
 	actorID := activity.ActorID()
 
-	if _, err := pipeline.signers(actorID); err != nil {
+	if _, err := pipeline.signer(actorID); err != nil {
 		return signerResult(err, location, actorID)
 	}
 
@@ -142,7 +152,14 @@ func (pipeline Pipeline) relaysFor(activity map[string]any) iter.Seq[string] {
 			return
 		}
 
-		for relayURL := range pipeline.relays(activity) {
+		relays := pipeline.relays(activity)
+
+		// RULE: A relays function that returns nil names no relays
+		if relays == nil {
+			return
+		}
+
+		for relayURL := range relays {
 			if !yield(relayURL) {
 				return
 			}
@@ -211,6 +228,11 @@ func (pipeline Pipeline) prove(actorID string, stripped map[string]any) map[stri
 
 	if err != nil {
 		derp.Report(derp.Wrap(err, "hannibal.delivery.Pipeline.prove", "Unable to attach integrity proof. Sending without one.", "actorID: "+actorID))
+		return stripped
+	}
+
+	// RULE: A proof function that returns nil made no proof, and the activity is never sent as `null`
+	if proven == nil {
 		return stripped
 	}
 

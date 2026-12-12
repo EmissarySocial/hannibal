@@ -61,7 +61,17 @@ func (pipeline Pipeline) Send(args mapof.Any) queue.Result {
 		return queue.Failure(derp.Internal(location, "Task has no body to send", "recipient: "+recipientURL))
 	}
 
-	signer, err := pipeline.signers(actorID)
+	// RULE: A Pipeline is given its signers and client once, by New, so a retry would find
+	// them missing too, and the task ends here
+	if pipeline.signers == nil {
+		return queue.Failure(derp.Internal(location, "Pipeline has no signers function", "recipient: "+recipientURL))
+	}
+
+	if pipeline.client == nil {
+		return queue.Failure(derp.Internal(location, "Pipeline has no client", "recipient: "+recipientURL))
+	}
+
+	signer, err := pipeline.signer(actorID)
 
 	if err != nil {
 		return signerResult(err, location, actorID)
@@ -95,6 +105,25 @@ func (pipeline Pipeline) Send(args mapof.Any) queue.Result {
 
 	// Deliver, then choose what happens to the task
 	return pipeline.result(HostOf(inboxURL), args.GetInt64(argumentQueuedAt), pipeline.post(signer, inboxURL, body))
+}
+
+// signer returns the Signer for a local actor, through the application's signers function
+func (pipeline Pipeline) signer(actorID string) (Signer, error) {
+
+	const location = "hannibal.delivery.Pipeline.signer"
+
+	result, err := pipeline.signers(actorID)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Loading signer")
+	}
+
+	// RULE: A signers function that answers with no Signer and no error has found no actor
+	if result == nil {
+		return nil, derp.NotFound(location, "Signers function returned no signer", "actorID: "+actorID)
+	}
+
+	return result, nil
 }
 
 // signerResult returns what happens to a task whose signing actor could not be loaded

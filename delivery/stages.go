@@ -3,7 +3,9 @@ package delivery
 import (
 	"iter"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/rosetta/ranges"
 	"github.com/rs/zerolog/log"
 )
 
@@ -63,7 +65,17 @@ func extract(activity streams.Document) iter.Seq[Recipient] {
 // unlisted activity goes to no relay. Every other recipient passes through.
 func ExpandRelays(recipients iter.Seq[Recipient], relays iter.Seq[string]) iter.Seq[Recipient] {
 
+	// RULE: A nil list of relays names none
+	if relays == nil {
+		relays = ranges.Empty[string]()
+	}
+
 	return func(yield func(Recipient) bool) {
+
+		// RULE: A nil sequence is empty
+		if recipients == nil {
+			return
+		}
 
 		relaysSent := false
 
@@ -98,7 +110,22 @@ func ExpandRelays(recipients iter.Seq[Recipient], relays iter.Seq[string]) iter.
 // collection yields nothing.
 func ExpandCollections(recipients iter.Seq[Recipient], collections Collections, onError func(error)) iter.Seq[string] {
 
+	// RULE: Without Collections, no recipient is a collection
+	if collections == nil {
+		collections = noCollections{}
+	}
+
+	// RULE: Without onError, an error is still reported, and never dropped
+	if onError == nil {
+		onError = reportCollectionError
+	}
+
 	return func(yield func(string) bool) {
+
+		// RULE: A nil sequence is empty
+		if recipients == nil {
+			return
+		}
 
 		for recipient := range recipients {
 
@@ -113,6 +140,11 @@ func ExpandCollections(recipients iter.Seq[Recipient], collections Collections, 
 
 			if err != nil {
 				onError(err)
+				continue
+			}
+
+			// RULE: A collection whose members are nil has none
+			if members == nil {
 				continue
 			}
 
@@ -132,11 +164,22 @@ func ExpandCollections(recipients iter.Seq[Recipient], collections Collections, 
 	}
 }
 
+// reportCollectionError reports a collection that could not be read, for a caller that gave
+// ExpandCollections no onError
+func reportCollectionError(err error) {
+	derp.Report(derp.Wrap(err, "hannibal.delivery.ExpandCollections", "Reading collection members"))
+}
+
 // Deduplicate yields each URL the first time it appears, so that someone who is in several
 // collections is sent one copy
 func Deduplicate(recipientURLs iter.Seq[string]) iter.Seq[string] {
 
 	return func(yield func(string) bool) {
+
+		// RULE: A nil sequence is empty
+		if recipientURLs == nil {
+			return
+		}
 
 		seen := make(map[string]struct{})
 
@@ -163,7 +206,17 @@ func Deduplicate(recipientURLs iter.Seq[string]) iter.Seq[string] {
 // email passes through, because the list describes ActivityPub hosts.
 func SkipBlockedHosts(recipientURLs iter.Seq[string], blocked HostList) iter.Seq[string] {
 
+	// RULE: A nil HostList blocks no host
+	if blocked == nil {
+		blocked = noHosts{}
+	}
+
 	return func(yield func(string) bool) {
+
+		// RULE: A nil sequence is empty
+		if recipientURLs == nil {
+			return
+		}
 
 		for recipientURL := range recipientURLs {
 
@@ -182,7 +235,17 @@ func SkipBlockedHosts(recipientURLs iter.Seq[string], blocked HostList) iter.Seq
 // duplicates are gone, so that each recipient is checked a single time.
 func Filter(recipientURLs iter.Seq[string], allowed func(recipientURL string) bool) iter.Seq[string] {
 
+	// RULE: A nil test excludes no one, as a Pipeline with no filter does
+	if allowed == nil {
+		allowed = allowAll
+	}
+
 	return func(yield func(string) bool) {
+
+		// RULE: A nil sequence is empty
+		if recipientURLs == nil {
+			return
+		}
 
 		for recipientURL := range recipientURLs {
 

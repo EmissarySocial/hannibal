@@ -270,3 +270,58 @@ func TestReportedRecipient(t *testing.T) {
 	require.Equal(t, "MAILTO:alice@remote.example", reportedRecipient("MAILTO:alice@remote.example"), "IsEmail is case-sensitive, so this is not an email recipient")
 	require.Empty(t, reportedRecipient(""))
 }
+
+// TestStages_NilInputs verifies that every stage reads a nil sequence as empty, and a nil
+// dependency as one that changes nothing
+func TestStages_NilInputs(t *testing.T) {
+
+	recipients := func() iter.Seq[Recipient] {
+		return slices.Values([]Recipient{
+			{URL: vocab.NamespacePublic, Field: FieldTo},
+			{URL: testAlice, Field: FieldTo},
+			{URL: testFollowers, Field: FieldCC},
+		})
+	}
+
+	urls := func() iter.Seq[string] {
+		return slices.Values([]string{testAlice, testCarol})
+	}
+
+	t.Run("Extract", func(t *testing.T) {
+		require.Empty(t, slices.Collect(Extract(nil)))
+	})
+
+	t.Run("ExpandRelays", func(t *testing.T) {
+		require.Empty(t, slices.Collect(ExpandRelays(nil, nil)))
+		require.Equal(t, []Recipient{{URL: testAlice, Field: FieldTo}, {URL: testFollowers, Field: FieldCC}}, slices.Collect(ExpandRelays(recipients(), nil)))
+	})
+
+	t.Run("ExpandCollections", func(t *testing.T) {
+
+		require.Empty(t, slices.Collect(ExpandCollections(nil, nil, nil)))
+
+		// Without Collections, every recipient passes through as its URL
+		require.Equal(t, []string{vocab.NamespacePublic, testAlice, testFollowers}, slices.Collect(ExpandCollections(recipients(), nil, nil)))
+
+		// A collection that fails yields nothing, even with no onError to hear it
+		failing := &testCollections{errors: map[string]error{testFollowers: errors.New("database is down")}}
+		require.Equal(t, []string{vocab.NamespacePublic, testAlice}, slices.Collect(ExpandCollections(recipients(), failing, nil)))
+
+		// A collection whose members are nil yields nothing
+		require.Equal(t, []string{vocab.NamespacePublic, testAlice}, slices.Collect(ExpandCollections(recipients(), emptyCollections{}, func(err error) { t.Fatal(err) })))
+	})
+
+	t.Run("Deduplicate", func(t *testing.T) {
+		require.Empty(t, slices.Collect(Deduplicate(nil)))
+	})
+
+	t.Run("SkipBlockedHosts", func(t *testing.T) {
+		require.Empty(t, slices.Collect(SkipBlockedHosts(nil, nil)))
+		require.Equal(t, []string{testAlice, testCarol}, slices.Collect(SkipBlockedHosts(urls(), nil)))
+	})
+
+	t.Run("Filter", func(t *testing.T) {
+		require.Empty(t, slices.Collect(Filter(nil, nil)))
+		require.Equal(t, []string{testAlice, testCarol}, slices.Collect(Filter(urls(), nil)))
+	})
+}

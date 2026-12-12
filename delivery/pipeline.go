@@ -48,6 +48,12 @@ func New(taskQueue *queue.Queue, client streams.Client, signers func(actorID str
 	}
 
 	for _, option := range options {
+
+		// RULE: A nil option changes nothing
+		if option == nil {
+			continue
+		}
+
 		option(&result)
 	}
 

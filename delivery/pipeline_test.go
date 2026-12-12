@@ -1068,3 +1068,125 @@ func (brokenSigner) ActorID() string {
 func (brokenSigner) PrivateKey() (string, crypto.PrivateKey) {
 	return testActor + "#main-key", "not a key"
 }
+
+/******************************************
+ * Unusable Dependencies
+ ******************************************/
+
+// noSigners is a signers function that finds no signer and reports no error
+func noSigners(string) (Signer, error) {
+	return nil, nil
+}
+
+// TestPipeline_UnusableDependencies verifies that a Pipeline missing a dependency it cannot do
+// without ends each task as a Failure, because a retry would find the same Pipeline
+func TestPipeline_UnusableDependencies(t *testing.T) {
+
+	fanOutArgs := mapof.Any{"activity": mapof.Any{"id": testActor + "/1", "actor": testActor, "to": []any{testAlice}}}
+	sendArgs := mapof.Any{"actor": testActor, "recipient": testAlice, "body": `{"type":"Create"}`}
+
+	taskQueue, recorder := newRecordingQueue()
+
+	pipelines := map[string]Pipeline{
+		"zero Pipeline": {},
+		"no signers":    New(taskQueue, &documentClient{}, nil),
+		"no queue":      New(nil, &documentClient{}, testSigners),
+		"no client":     New(taskQueue, nil, testSigners),
+		"empty signers": New(taskQueue, &documentClient{}, noSigners),
+	}
+
+	expected := map[string]struct {
+		fanOut string
+		send   string
+	}{
+		"zero Pipeline": {fanOut: "internal", send: "internal"},
+		"no signers":    {fanOut: "internal", send: "internal"},
+		"no queue":      {fanOut: "internal", send: "notFound"}, // Send needs no queue; the documentClient finds no alice
+		"no client":     {fanOut: "success", send: "internal"},
+		"empty signers": {fanOut: "notFound", send: "notFound"},
+	}
+
+	check := func(t *testing.T, want string, result queue.Result) {
+
+		t.Helper()
+
+		switch want {
+
+		case "success":
+			require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
+
+		case "internal":
+			require.Equal(t, queue.ResultStatusFailure, result.Status)
+			require.True(t, derp.IsInternal(result.Error), result.Error)
+
+		case "notFound":
+			require.Equal(t, queue.ResultStatusFailure, result.Status)
+			require.True(t, derp.IsNotFoundOrGone(result.Error), result.Error)
+		}
+	}
+
+	for name, pipeline := range pipelines {
+		t.Run(name, func(t *testing.T) {
+			check(t, expected[name].fanOut, pipeline.FanOut(fanOutArgs))
+			check(t, expected[name].send, pipeline.Send(sendArgs))
+		})
+	}
+
+	require.Equal(t, []string{testAlice}, recorder.recipients(), "only the Pipeline with no client queues anything")
+}
+
+// emptyCollections is a Collections whose every collection answers with no members and no error
+type emptyCollections struct{}
+
+// IsCollection returns TRUE for the local followers collection
+func (emptyCollections) IsCollection(collectionURL string) bool {
+	return collectionURL == testFollowers
+}
+
+// Members returns no iterator and no error
+func (emptyCollections) Members(string) (iter.Seq[string], error) {
+	return nil, nil
+}
+
+// TestFanOut_HooksReturnNothing verifies that a hook that answers with nothing and no error is
+// read as empty: no collections, no relays, no blocked hosts, no filter, and no proof
+func TestFanOut_HooksReturnNothing(t *testing.T) {
+
+	activity := mapof.Any{
+		"id":    testActor + "/1",
+		"actor": testActor,
+		"to":    []any{vocab.NamespacePublic, testAlice},
+		"cc":    []any{testFollowers},
+	}
+
+	options := map[string]PipelineOption{
+		"collections": WithCollections(nil),
+		"members":     WithCollections(emptyCollections{}),
+		"relays":      WithRelays(func(map[string]any) iter.Seq[string] { return nil }),
+		"blocked":     WithBlockedHosts(func() (HostList, error) { return nil, nil }),
+		"filter":      WithFilter(func(string) (func(string) bool, error) { return nil, nil }),
+		"proof":       WithProof(func(string, map[string]any) (map[string]any, error) { return nil, nil }),
+		"nil option":  nil,
+	}
+
+	for name, option := range options {
+		t.Run(name, func(t *testing.T) {
+
+			taskQueue, recorder := newRecordingQueue()
+			pipeline := New(taskQueue, &documentClient{}, testSigners, option)
+
+			result := pipeline.FanOut(mapof.Any{"activity": activity})
+			require.Equal(t, queue.ResultStatusSuccess, result.Status, result.Error)
+
+			// An unknown collection passes through as a URL, and an empty one yields no one
+			want := []string{testAlice, testFollowers}
+
+			if name == "members" {
+				want = []string{testAlice}
+			}
+
+			require.Equal(t, want, recorder.recipients())
+			require.Contains(t, recorder.tasks[0].Arguments.GetString("body"), `"id":"`+testActor+`/1"`, "the activity is sent whole, and never as null")
+		})
+	}
+}

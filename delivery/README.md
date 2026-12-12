@@ -43,6 +43,8 @@ queue.New(queue.WithConsumers(delivery.Consumer(pipeline)))
 
 Only the queue, the client and the signers are required. The package never adds a recipient to an activity: addressing belongs to the application.
 
+A Pipeline that lacks one of the three fails each task that needs it for good, with a 500 error, because a retry would find the same Pipeline. The fan-out needs the queue and the signers, and the send task needs the client and the signers. A function that answers nil with no error is read as empty: no members, no relays, no blocked hosts, no filter, and no proof. Each stage reads a nil sequence as empty.
+
 ## A circuit breaker is the application's to add
 
 This package does not import one. `WithBlockedHosts` returns the hosts that the fan-out skips, and `WithRemoteOptions` returns the `remote` options added to each delivery's request. A breaker such as [floodgate](https://github.com/benpate/floodgate) plugs into both: its `remotegate.Option` asks before each request, refuses the ones it must hold back, and records every outcome for itself. The send task reports nothing; it reads the error and chooses a result.
@@ -67,4 +69,4 @@ An answer longer than `streams.MaxResponseSize` is cut off there and is not an e
 
 A send task is retried 17 times, doubling its wait up to one day, which covers just over seven days.
 
-A task whose signing actor cannot be loaded fails for good when the application's `signers` function answers 404 or 410, and is retried on any other error. A key that cannot sign fails for good, and nothing is sent.
+A task whose signing actor cannot be loaded fails for good when the application's `signers` function answers 404 or 410, or answers no signer and no error, and is retried on any other error. A key that cannot sign fails for good, and nothing is sent.
