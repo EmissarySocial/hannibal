@@ -123,3 +123,11 @@ func TestMetadata_SetRelationCount_Unknown(t *testing.T) {
 
 	assert.Equal(t, Metadata{}, metadata)
 }
+
+// TestMetadata_SetRelationCount_NilPointer confirms that a nil Metadata changes nothing, and says so
+func TestMetadata_SetRelationCount_NilPointer(t *testing.T) {
+
+	var metadata *Metadata
+
+	require.False(t, metadata.SetRelationCount(vocab.RelationTypeReply, 1))
+}

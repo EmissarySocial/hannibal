@@ -54,6 +54,11 @@ func (c *Collection) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.Collection.UnmarshalMap"
 
+	// RULE: A nil Collection has nowhere to put what it decodes
+	if c == nil {
+		return derp.Internal(location, "Collection must not be nil")
+	}
+
 	// Parse the value into an ActivityStreams document
 	document := NewDocument(data)
 

@@ -56,6 +56,11 @@ func (c *OrderedCollectionPage) UnmarshalMap(data mapof.Any) error {
 
 	const location = "hannibal.streams.OrderedCollectionPage.UnmarshalMap"
 
+	// RULE: A nil OrderedCollectionPage has nowhere to put what it decodes
+	if c == nil {
+		return derp.Internal(location, "OrderedCollectionPage must not be nil")
+	}
+
 	// Parse the data into a document.
 	document := NewDocument(data)
 

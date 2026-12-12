@@ -76,6 +76,11 @@ func (metadata Metadata) HasRelationship() bool {
 // returning TRUE if the value has been changed.
 func (metadata *Metadata) SetRelationCount(relationType string, count int64) bool {
 
+	// RULE: A nil Metadata has nowhere to keep the count, so nothing changes
+	if metadata == nil {
+		return false
+	}
+
 	switch relationType {
 
 	case vocab.RelationTypeReply:
