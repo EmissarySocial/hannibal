@@ -26,6 +26,8 @@ named.Get("name").Raw()      // returns "Foo"
 
 Everything implements the `property.Value` interface, which provides the low-level operations for reading, writing, and transforming values: `Get`, `Set`, `Head`, `Tail`, `Len`, `IsNil`, `Map`, `Raw`, and `Clone`. You can implement this interface in your own package to use custom types with the rest of the Hannibal library.
 
+`NewValue` reads a nil pointer as `Nil`, even when its type implements `Value`, so no method is ever called on one. A `Slice` reads through lists nested inside lists, up to 10,000 levels, which is also `encoding/json`'s limit. A list that contains itself reads as `Nil`, and `Set` leaves it unchanged.
+
 ### Copying a value
 
 `Clone` returns a deep copy that shares no map or slice with the original. `Map` and `Slice` copy through [rosetta/deep](https://github.com/benpate/rosetta/tree/main/deep), so a value that `deep.Clone` refuses, such as a pointer, a channel, a function, or a map that contains itself, makes `Clone` return an error instead of a copy. The scalar types return themselves.

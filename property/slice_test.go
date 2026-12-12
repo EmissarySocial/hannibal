@@ -205,3 +205,87 @@ func TestSlice_DeepClone(t *testing.T) {
 		assert.Equal(t, "original", inner[0])
 	})
 }
+
+// selfContainingSlice returns a Slice whose only item is the Slice itself
+func selfContainingSlice() Slice {
+	result := make([]any, 1)
+	result[0] = result
+	return Slice(result)
+}
+
+// TestSlice_SelfContaining confirms that a list which holds itself reads and writes as empty,
+// instead of recursing until the stack overflows
+func TestSlice_SelfContaining(t *testing.T) {
+
+	t.Run("Get", func(t *testing.T) {
+		require.Equal(t, Nil{}, selfContainingSlice().Get(vocab.PropertyID))
+	})
+
+	t.Run("Map", func(t *testing.T) {
+		require.Empty(t, selfContainingSlice().Map())
+	})
+
+	t.Run("Set", func(t *testing.T) {
+		value := selfContainingSlice()
+		result := value.Set(vocab.PropertyID, "https://example.com")
+		require.IsType(t, Slice{}, result)
+		require.Len(t, result.(Slice), 1)
+	})
+}
+
+// TestSlice_DeeplyNested confirms that a list nested many levels inside other lists still
+// reads, writes, and maps through to its first object
+func TestSlice_DeeplyNested(t *testing.T) {
+
+	var value any = map[string]any{vocab.PropertyID: "https://example.com"}
+
+	for range 1000 {
+		value = []any{value}
+	}
+
+	slice := value.([]any)
+	require.Equal(t, String("https://example.com"), Slice(slice).Get(vocab.PropertyID))
+	require.Equal(t, "https://example.com", Slice(slice).Map()[vocab.PropertyID])
+
+	updated := Slice(slice).Set(vocab.PropertyName, "Alice")
+	require.Equal(t, String("Alice"), updated.Get(vocab.PropertyName))
+}
+
+// nilSetter is a Value whose Set breaks the Value contract by returning nil
+type nilSetter struct {
+	Nil
+}
+
+// Set returns nil, which no Value should
+func (value nilSetter) Set(string, any) Value {
+	return nil
+}
+
+// TestSlice_Set_ItemReturnsNil confirms that an item whose Set returns nil is written as nil,
+// and is never dereferenced
+func TestSlice_Set_ItemReturnsNil(t *testing.T) {
+
+	value := Slice{nilSetter{}, "second"}
+
+	require.NotPanics(t, func() { value.Set(vocab.PropertyID, "x") })
+	require.Equal(t, Slice{nil, "second"}, value.Set(vocab.PropertyID, "x"))
+}
+
+// BenchmarkSlice_Get reads a property through a list of one object, and through a list nested in a list.
+func BenchmarkSlice_Get(b *testing.B) {
+
+	flat := Slice{map[string]any{vocab.PropertyID: "https://example.com/1"}}
+	nested := Slice{[]any{map[string]any{vocab.PropertyID: "https://example.com/1"}}}
+
+	b.Run("flat", func(b *testing.B) {
+		for b.Loop() {
+			benchmarkSink = flat.Get(vocab.PropertyID)
+		}
+	})
+
+	b.Run("nested", func(b *testing.B) {
+		for b.Loop() {
+			benchmarkSink = nested.Get(vocab.PropertyID)
+		}
+	})
+}

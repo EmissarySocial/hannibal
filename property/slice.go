@@ -20,11 +20,35 @@ func (value Slice) Slice() []any {
 
 // Get returns a value of the given property
 func (value Slice) Get(name string) Value {
-	return value.Head().Get(name)
+	return value.first().Get(name)
+}
+
+// first returns the first item that is not itself a list, looking through nested lists
+func (value Slice) first() Value {
+
+	// RULE: A list that contains itself reads as empty, instead of overflowing the stack
+	for range maxDepth {
+
+		head := value.Head()
+		nested, isList := head.(Slice)
+
+		if !isList {
+			return head
+		}
+
+		value = nested
+	}
+
+	return Nil{}
 }
 
 // Set returns the value with the given property set
 func (value Slice) Set(name string, newValue any) Value {
+	return value.setAt(name, newValue, 0)
+}
+
+// setAt sets the property on the first item of a list that is nested depth levels deep
+func (value Slice) setAt(name string, newValue any, depth int) Value {
 
 	if len(value) == 0 {
 		// Promote into a single-element slice holding a Map with the property.
@@ -34,7 +58,25 @@ func (value Slice) Set(name string, newValue any) Value {
 		return Slice([]any{first.Raw()})
 	}
 
-	first := value.Head().Set(name, newValue)
+	// RULE: A list that contains itself is left as it is, instead of overflowing the stack
+	if depth >= maxDepth {
+		return value
+	}
+
+	head := value.Head()
+	var first Value
+
+	if nested, isList := head.(Slice); isList {
+		first = nested.setAt(name, newValue, depth+1)
+	} else {
+		first = head.Set(name, newValue)
+	}
+
+	// RULE: An item whose Set breaks the Value contract by returning nil is written as nil
+	if first == nil {
+		first = Nil{}
+	}
+
 	return Slice(append([]any{first.Raw()}, value[1:]...))
 }
 
@@ -73,7 +115,7 @@ func (value Slice) String() string {
 
 // Map returns the value as a map
 func (value Slice) Map() map[string]any {
-	return value.Head().Map()
+	return value.first().Map()
 }
 
 // Raw returns the original wrapped value

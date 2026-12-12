@@ -54,6 +54,12 @@ func NewValue(value any) Value {
 
 	// We already have a value, so return it
 	case Value:
+
+		// RULE: A nil pointer is Nil, even when its type implements Value
+		if reflected := reflect.ValueOf(typed); (reflected.Kind() == reflect.Pointer) && reflected.IsNil() {
+			return Nil{}
+		}
+
 		return typed
 
 	// Raw values

@@ -125,6 +125,26 @@ func TestNewValue_TypedNilPointer(t *testing.T) {
 	}
 }
 
+// pointerValue is a Value whose methods are reached through its pointer, so each one panics on nil
+type pointerValue struct {
+	Nil
+}
+
+// TestNewValue_TypedNilValue confirms that a nil pointer to a type that implements Value reads
+// as Nil, and is never returned for a caller to call a method on
+func TestNewValue_TypedNilValue(t *testing.T) {
+
+	var nilValue *pointerValue
+
+	result := NewValue(nilValue)
+	require.Equal(t, Nil{}, result)
+	require.NotPanics(t, func() { result.Get("id") })
+
+	// A pointer that is not nil is returned as it is
+	live := &pointerValue{}
+	require.Same(t, live, NewValue(live))
+}
+
 // TestNewValue_NamedScalars confirms that a named string, bool, integer, or float type reads as
 // its underlying kind does, alone and behind a pointer
 func TestNewValue_NamedScalars(t *testing.T) {
