@@ -46,6 +46,12 @@ func New(locator Locator, q *queue.Queue, options ...Option) Sender {
 
 	// Apply any caller-provided options
 	for _, option := range options {
+
+		// RULE: A nil option changes nothing
+		if option == nil {
+			continue
+		}
+
 		option(&sender)
 	}
 
@@ -85,17 +91,27 @@ func (sender *Sender) SendToAllRecipients(activity mapof.Any) queue.Result {
 
 	const location = "hannibal.sender.SendToAllRecipients"
 
+	// RULE: A nil Sender can do nothing, now or on a retry
+	if sender == nil {
+		return queue.Failure(derp.Internal(location, "Sender cannot be nil", activityName(activity)))
+	}
+
 	// RULE: Without a queue there is nowhere to put a send task. The task is retried, so that
 	// it is still waiting when the application is given one.
 	if sender.queue == nil {
 		return queue.Error(derp.Internal(location, "Activity cannot be sent because the background queue was not provided.", activityName(activity)))
 	}
 
+	// RULE: A Sender is given its locator once, by New, so a retry would not find one either
+	if sender.locator == nil {
+		return queue.Failure(derp.Internal(location, "Activity cannot be sent because the locator was not provided.", activityName(activity)))
+	}
+
 	// RULE: The Document is made without a client, so reading it loads nothing
 	actorID := streams.NewDocument(map[string]any(activity)).ActorID()
 
 	// Locate the Actor that is sending this activity
-	actor, err := sender.locator.Actor(actorID)
+	actor, err := sender.actor(actorID)
 
 	if err != nil {
 		return actorResult(err, location, activityName(activity))
@@ -160,6 +176,25 @@ func (sender *Sender) SendToAllRecipients(activity mapof.Any) queue.Result {
 	return queue.Success()
 }
 
+// actor returns the Actor that sends an activity, through the locator
+func (sender *Sender) actor(actorID string) (Actor, error) {
+
+	const location = "hannibal.sender.actor"
+
+	result, err := sender.locator.Actor(actorID)
+
+	if err != nil {
+		return nil, derp.Wrap(err, location, "Locating actor")
+	}
+
+	// RULE: A locator that answers with no actor and no error has found no one
+	if result == nil {
+		return nil, derp.NotFound(location, "Locator returned no actor", "actorID: "+actorID)
+	}
+
+	return result, nil
+}
+
 // signatureID returns what names an activity in the signature of its send tasks: its id, or a
 // hash of the body that is sent when it has none
 func signatureID(activity mapof.Any, serialized []byte) string {
@@ -181,10 +216,20 @@ func (sender *Sender) SendToSingleRecipient(args mapof.Any) queue.Result {
 	actorID := convert.String(args["actor"])
 	inboxURL := convert.String(args["inbox"])
 
+	// RULE: A nil Sender can do nothing, now or on a retry
+	if sender == nil {
+		return queue.Failure(derp.Internal(location, "Sender cannot be nil", "actorID: "+actorID))
+	}
+
+	// RULE: A Sender is given its locator once, by New, so a retry would not find one either
+	if sender.locator == nil {
+		return queue.Failure(derp.Internal(location, "Activity cannot be sent because the locator was not provided.", "actorID: "+actorID))
+	}
+
 	log.Debug().Str("actorID", actorID).Str("inboxURL", inboxURL).Msg("Sending outbound activity")
 
 	// Locate the Actor that is sending this activity
-	actor, err := sender.locator.Actor(actorID)
+	actor, err := sender.actor(actorID)
 
 	if err != nil {
 		return actorResult(err, location, "actorID: "+actorID)

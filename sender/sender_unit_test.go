@@ -312,3 +312,102 @@ func (erroringLocator) Actor(id string) (Actor, error) {
 func (erroringLocator) Recipient(_ string) (iter.Seq[string], error) {
 	return nil, derp.Internal("erroringLocator.Recipient", "resolution failed")
 }
+
+// noActorLocator is a Locator that answers every actor lookup with no actor and no error,
+// which the Sender treats as an actor that does not exist
+type noActorLocator struct {
+	testLocator
+}
+
+// Actor returns no actor and no error
+func (noActorLocator) Actor(string) (Actor, error) {
+	return nil, nil
+}
+
+// noRecipientsLocator finds the test actor, and answers every recipient with a nil iterator
+type noRecipientsLocator struct {
+	testLocator
+}
+
+// Recipient returns no iterator and no error
+func (noRecipientsLocator) Recipient(string) (iter.Seq[string], error) {
+	return nil, nil
+}
+
+// TestSender_UnusableDependencies confirms that a Sender whose locator is missing, or answers
+// with nothing, ends the task as a Failure instead of panicking
+func TestSender_UnusableDependencies(t *testing.T) {
+
+	activity := mapof.Any{
+		vocab.PropertyActor: "https://test.actor.social",
+		vocab.PropertyTo:    "https://test.actor.social/",
+	}
+
+	singleArgs := mapof.Any{
+		"actor": "https://test.actor.social",
+		"inbox": "https://testactor.social/inbox",
+		"body":  `{"type":"Create"}`,
+	}
+
+	t.Run("nil locator", func(t *testing.T) {
+
+		q, recorder := newRecordingQueue()
+		sender := New(nil, q)
+
+		result := sender.SendToAllRecipients(activity)
+		require.Equal(t, queue.ResultStatusFailure, result.Status, "a Sender without a locator never gains one, so a retry cannot help")
+		require.True(t, derp.IsInternal(result.Error))
+
+		result = sender.SendToSingleRecipient(singleArgs)
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsInternal(result.Error))
+
+		require.Empty(t, recorder.names())
+	})
+
+	t.Run("locator returns no actor", func(t *testing.T) {
+
+		q, recorder := newRecordingQueue()
+		sender := New(noActorLocator{}, q)
+
+		result := sender.SendToAllRecipients(activity)
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsNotFound(result.Error))
+
+		result = sender.SendToSingleRecipient(singleArgs)
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsNotFound(result.Error))
+
+		require.Empty(t, recorder.names())
+	})
+
+	t.Run("locator returns no recipients", func(t *testing.T) {
+
+		q, recorder := newRecordingQueue()
+		sender := New(noRecipientsLocator{}, q)
+
+		result := sender.SendToAllRecipients(activity)
+		require.Equal(t, queue.ResultStatusSuccess, result.Status)
+		require.Empty(t, recorder.names())
+	})
+
+	t.Run("nil sender", func(t *testing.T) {
+
+		var sender *Sender
+
+		result := sender.SendToAllRecipients(activity)
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsInternal(result.Error))
+
+		result = sender.SendToSingleRecipient(singleArgs)
+		require.Equal(t, queue.ResultStatusFailure, result.Status)
+		require.True(t, derp.IsInternal(result.Error))
+	})
+}
+
+// TestSender_New_NilOption confirms that a nil option changes nothing
+func TestSender_New_NilOption(t *testing.T) {
+
+	sender := New(testLocator{}, nil, nil, AllowPrivateIPs(true), nil)
+	require.True(t, sender.allowPrivateIPs)
+}

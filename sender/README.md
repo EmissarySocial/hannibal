@@ -38,7 +38,9 @@ It MUST be connected to a live turbine queue so that `SendToAllRecipients` and `
 are actually executed.
 
 `New` makes no queue of its own. A Sender given a nil queue returns an error from `Send`, and a
-retryable error from `SendToAllRecipients`.
+retryable error from `SendToAllRecipients`. A Sender given a nil locator fails each task for good.
+A Locator that answers no Actor and no error has found none, so the task fails for good, and one
+that answers no recipients names no one.
 
 Each single-recipient task has a queue signature made of the activity's `id` and the inbox URL, or
 a hash of the body when the activity has no `id`. A fan-out that is retried therefore queues no
