@@ -25,6 +25,17 @@ const firstPage = "FIRST"
 // request's `after` parameter names. The iterator must already apply the caller's permissions.
 func Serve(writer http.ResponseWriter, request *http.Request, collectionID string, countFunc CounterFunc, iteratorFunc IteratorFunc, options ...Option) error {
 
+	const location = "hannibal.collection.Serve"
+
+	// RULE: The request's URL says which page to serve, so a request without one is refused
+	if request == nil {
+		return derp.Internal(location, "Request must not be nil", collectionID)
+	}
+
+	if request.URL == nil {
+		return derp.Internal(location, "Request must have a URL", collectionID)
+	}
+
 	config := NewConfig(options...)
 
 	// If we have an "after" parameter, then return the OrderedCollectionPage
@@ -69,6 +80,11 @@ func ServeSummary(writer http.ResponseWriter, request *http.Request, collectionI
 func serveOrderedCollection(writer http.ResponseWriter, request *http.Request, collectionID string, countFunc CounterFunc, iteratorFunc IteratorFunc, config Config) error {
 
 	const location = "collection.serveOrderedCollection"
+
+	// RULE: A collection is served with its count, so a missing counter is refused
+	if countFunc == nil {
+		return derp.Internal(location, "CounterFunc must not be nil", collectionID)
+	}
 
 	// Count the total number of activities in this outbox
 	totalItems, err := countFunc()
@@ -173,6 +189,11 @@ func getItems(iteratorFunc IteratorFunc, after string) (items []any, lastID stri
 
 	const location = "collection.getItems"
 
+	// RULE: Items are read only through an iterator, so a missing one is refused
+	if iteratorFunc == nil {
+		return nil, "", derp.Internal(location, "IteratorFunc must not be nil")
+	}
+
 	// Initialize the result so that we can return an empty array if there are no items in the collection
 	items = make([]any, 0)
 
@@ -209,6 +230,11 @@ func activityValue(activity mapof.Any) any {
 func serveJSON(writer http.ResponseWriter, request *http.Request, data any) error {
 
 	const location = "collection.serveJSON"
+
+	// RULE: A response needs somewhere to be written
+	if writer == nil {
+		return derp.Internal(location, "ResponseWriter must not be nil")
+	}
 
 	var body []byte
 	var err error

@@ -194,6 +194,11 @@ func TestIsActivityPubRequest(t *testing.T) {
 		require.False(t, IsActivityPubRequest(request))
 		require.True(t, NotActivityPubRequest(request))
 	})
+
+	t.Run("nil request -> false", func(t *testing.T) {
+		require.False(t, IsActivityPubRequest(nil))
+		require.True(t, NotActivityPubRequest(nil))
+	})
 }
 
 // TestIsUndoableActivity confirms undoable activity types are recognized and

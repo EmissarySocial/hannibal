@@ -33,6 +33,8 @@ func handleOutbox(writer http.ResponseWriter, request *http.Request) error {
 
 Every response is served as `application/activity+json`. `Serve` takes a standard `http.ResponseWriter` and `*http.Request`, so it works under any router; with echo, pass `ctx.Response()` and `ctx.Request()`. The cursor in `first` and `next` is an item's id, query-escaped, and a collection id that already has a query keeps it. A full page whose last item has no id names no `next` page. A count below zero is served as an empty collection.
 
+A nil request, a request with no URL, and a nil writer are refused with a 500 error, and so is a nil `countFunc` or `iteratorFunc` where `Serve` needs to call it. An `iteratorFunc` that returns a nil sequence serves no items. `ServeSummary` and `ServeEmpty` need no request, and serve a nil one as they would a browser.
+
 The `countFunc` and `iteratorFunc` are expected to already encode any filtering (actor permissions,
 visibility, cursors); `Serve` does not add its own access control.
 
@@ -41,3 +43,5 @@ visibility, cursors); `Serve` does not add its own access control.
 - `WithAttributedTo(id)` — sets the collection's `attributedTo` property.
 - `WithAudience(id)` — sets the collection's `audience` property.
 - `WithSSEEndpoint(url)` — advertises a Server-Sent Events endpoint for live updates.
+
+A nil option is skipped.

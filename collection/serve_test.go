@@ -261,6 +261,81 @@ func TestServe_Page_IteratorError(t *testing.T) {
 }
 
 /******************************************
+ * Missing arguments
+ ******************************************/
+
+// TestServe_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestServe_NilOption(t *testing.T) {
+
+	ctx, recorder := newContext("https://example.com/outbox")
+
+	err := Serve(recorder, ctx, "https://example.com/outbox", counter(0), iterator(nil), nil, WithAudience("https://example.com/everyone"), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "https://example.com/everyone", decodeBody(t, recorder)[vocab.PropertyAudience])
+}
+
+// TestServe_MissingRequest confirms that a nil request, or one with no URL, is an error
+func TestServe_MissingRequest(t *testing.T) {
+
+	recorder := httptest.NewRecorder()
+	err := Serve(recorder, nil, "https://example.com/outbox", counter(1), iterator(nil))
+	require.True(t, derp.IsInternal(err), "nil request")
+
+	err = Serve(recorder, &http.Request{}, "https://example.com/outbox", counter(1), iterator(nil))
+	require.True(t, derp.IsInternal(err), "request with no URL")
+
+	require.Empty(t, recorder.Body.String(), "nothing is written for a refused request")
+}
+
+// TestServe_NilWriter confirms that a collection with nowhere to be written is an error
+func TestServe_NilWriter(t *testing.T) {
+
+	ctx, _ := newContext("https://example.com/outbox")
+	err := Serve(nil, ctx, "https://example.com/outbox", counter(1), iterator(makeActivities(1, false)))
+	require.True(t, derp.IsInternal(err), "collection")
+
+	ctx, _ = newContext("https://example.com/outbox?after=FIRST")
+	err = Serve(nil, ctx, "https://example.com/outbox", counter(1), iterator(makeActivities(1, false)))
+	require.True(t, derp.IsInternal(err), "page")
+}
+
+// TestServe_NilFunctions confirms that a nil counter or iterator is an error wherever Serve
+// needs it, and is never called where Serve does not
+func TestServe_NilFunctions(t *testing.T) {
+
+	serve := func(target string, countFunc CounterFunc, iteratorFunc IteratorFunc) error {
+		ctx, recorder := newContext(target)
+		return Serve(recorder, ctx, "https://example.com/outbox", countFunc, iteratorFunc)
+	}
+
+	// The collection needs its count
+	require.True(t, derp.IsInternal(serve("https://example.com/outbox", nil, iterator(nil))), "nil counter")
+
+	// A page is served without a count
+	require.NoError(t, serve("https://example.com/outbox?after=FIRST", nil, iterator(nil)), "page with nil counter")
+
+	// Items are read for a page, and for a collection that fits on one
+	require.True(t, derp.IsInternal(serve("https://example.com/outbox", counter(5), nil)), "nil iterator, one page")
+	require.True(t, derp.IsInternal(serve("https://example.com/outbox?after=FIRST", counter(5), nil)), "nil iterator, page")
+
+	// No items are read for an empty collection, or for one that links to its first page
+	require.NoError(t, serve("https://example.com/outbox", counter(0), nil), "nil iterator, empty")
+	require.NoError(t, serve("https://example.com/outbox", counter(maxItemsPerPage), nil), "nil iterator, paged")
+}
+
+// TestServe_NilSequence confirms that an iterator returning a nil sequence serves no items
+func TestServe_NilSequence(t *testing.T) {
+
+	nilSequence := func(string) (iter.Seq[mapof.Any], error) {
+		return nil, nil
+	}
+
+	ctx, recorder := newContext("https://example.com/outbox?after=FIRST")
+	require.NoError(t, Serve(recorder, ctx, "https://example.com/outbox", counter(5), nilSequence))
+	assert.Equal(t, []any{}, decodeBody(t, recorder)[vocab.PropertyOrderedItems])
+}
+
+/******************************************
  * activityValue
  ******************************************/
 

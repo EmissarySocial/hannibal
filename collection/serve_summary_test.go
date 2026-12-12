@@ -2,8 +2,10 @@ package collection
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -155,4 +157,45 @@ func TestServeEmpty_ContentType(t *testing.T) {
 
 	require.NoError(t, ServeEmpty(recorder, ctx, "https://example.com/followers"))
 	assert.Equal(t, vocab.ContentTypeActivityPub, recorder.Header().Get("Content-Type"))
+}
+
+/******************************************
+ * Missing arguments
+ ******************************************/
+
+// TestServeSummary_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestServeSummary_NilOption(t *testing.T) {
+
+	ctx, recorder := newContext("https://example.com/followers")
+
+	err := ServeSummary(recorder, ctx, "https://example.com/followers", 7, nil, WithAudience("https://example.com/everyone"))
+	require.NoError(t, err)
+
+	body := decodeBody(t, recorder)
+	assert.EqualValues(t, 7, body[vocab.PropertyTotalItems])
+	assert.Equal(t, "https://example.com/everyone", body[vocab.PropertyAudience])
+}
+
+// TestServeSummary_NilRequest confirms that a summary is served without a request, in the
+// indented form that a request with no "Accept" header receives
+func TestServeSummary_NilRequest(t *testing.T) {
+
+	recorder := httptest.NewRecorder()
+
+	require.NoError(t, ServeSummary(recorder, nil, "https://example.com/followers", 7))
+	assert.EqualValues(t, 7, decodeBody(t, recorder)[vocab.PropertyTotalItems])
+
+	recorder = httptest.NewRecorder()
+
+	require.NoError(t, ServeEmpty(recorder, nil, "https://example.com/followers"))
+	assert.EqualValues(t, 0, decodeBody(t, recorder)[vocab.PropertyTotalItems])
+}
+
+// TestServeSummary_NilWriter confirms that a summary with nowhere to be written is an error
+func TestServeSummary_NilWriter(t *testing.T) {
+
+	ctx, _ := newContext("https://example.com/followers")
+
+	require.True(t, derp.IsInternal(ServeSummary(nil, ctx, "https://example.com/followers", 7)))
+	require.True(t, derp.IsInternal(ServeEmpty(nil, ctx, "https://example.com/followers")))
 }

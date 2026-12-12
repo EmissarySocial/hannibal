@@ -26,6 +26,14 @@ func TestNewConfig(t *testing.T) {
 	assert.Equal(t, "https://example.com/followers", full.Audience)
 }
 
+// TestNewConfig_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestNewConfig_NilOption(t *testing.T) {
+
+	config := NewConfig(nil, WithAudience("https://example.com/followers"), nil)
+
+	assert.Equal(t, Config{Audience: "https://example.com/followers"}, config)
+}
+
 // TestConfig_Apply confirms Apply writes only the populated fields into the
 // result map, leaving empty fields out.
 func TestConfig_Apply(t *testing.T) {

@@ -36,6 +36,12 @@ func IsActivityPubContentType(contentType string) bool {
 
 // IsActivityPubRequest returns TRUE if the request's "Accept" header asks for ActivityPub.
 func IsActivityPubRequest(request *http.Request) bool {
+
+	// RULE: A nil request has no "Accept" header, so it does not ask for ActivityPub
+	if request == nil {
+		return false
+	}
+
 	return acceptsActivityPub(request.Header.Get("Accept"))
 }
 
