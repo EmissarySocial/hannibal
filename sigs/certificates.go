@@ -9,8 +9,21 @@ import (
 	"github.com/benpate/derp"
 )
 
-// EncodePrivatePEM converts a private key into a PEM string
-func EncodePrivatePEM(privateKey *rsa.PrivateKey) string {
+// EncodePrivatePEM converts a private key into a PEM string. A key that cannot be encoded
+// returns an empty string.
+func EncodePrivatePEM(privateKey *rsa.PrivateKey) (result string) {
+
+	// RULE: A nil key has nothing to encode
+	if privateKey == nil {
+		return ""
+	}
+
+	// RULE: x509 panics on a key with missing parts, such as one with no primes
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = ""
+		}
+	}()
 
 	// Get ASN.1 DER format
 	privDER := x509.MarshalPKCS1PrivateKey(privateKey)
@@ -28,8 +41,14 @@ func EncodePrivatePEM(privateKey *rsa.PrivateKey) string {
 	return string(privatePEM)
 }
 
-// EncodePublicPEM converts a public key into a PEM string
+// EncodePublicPEM converts the public half of a private key into a PEM string. A nil key
+// returns an empty string.
 func EncodePublicPEM(privateKey *rsa.PrivateKey) string {
+
+	// RULE: A nil key has nothing to encode
+	if privateKey == nil {
+		return ""
+	}
 
 	// Get ASN.1 DER format
 	publicDER := x509.MarshalPKCS1PublicKey(&privateKey.PublicKey)

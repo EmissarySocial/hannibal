@@ -159,3 +159,13 @@ func TestDecodePrivatePEM_NeverReportsTheKey(t *testing.T) {
 		})
 	}
 }
+
+// TestEncodePEM_UnusableKey confirms that a key that cannot be encoded yields an empty string
+func TestEncodePEM_UnusableKey(t *testing.T) {
+
+	require.Equal(t, "", EncodePrivatePEM(nil))
+	require.Equal(t, "", EncodePublicPEM(nil))
+
+	// A key with no primes cannot be written as PKCS #1
+	require.Equal(t, "", EncodePrivatePEM(&rsa.PrivateKey{}))
+}

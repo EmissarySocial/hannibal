@@ -66,6 +66,12 @@ func (signature Signature) IsExpired(duration int) bool {
 
 // GetSignature returns the HTTP Signature from the request
 func GetSignature(request *http.Request) string {
+
+	// RULE: A nil request has no signature
+	if request == nil {
+		return ""
+	}
+
 	return request.Header.Get("Signature")
 }
 

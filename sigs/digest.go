@@ -27,6 +27,11 @@ func applyDigest(request *http.Request, maxBytes int64, digestName string, diges
 		return derp.Internal(location, "Request cannot be nil")
 	}
 
+	// RULE: A digest needs a function to compute it
+	if digestFunc == nil {
+		return derp.Internal(location, "DigestFunc cannot be nil")
+	}
+
 	// Retrieve the request body (in a replayable manner), capped to guard against an oversized body
 	body, err := re.ReadRequestBody(request, maxBytes)
 
@@ -36,6 +41,11 @@ func applyDigest(request *http.Request, maxBytes int64, digestName string, diges
 
 	if len(body) == 0 {
 		return nil
+	}
+
+	// RULE: A request built without a Header map gets one, because writing to a nil map panics
+	if request.Header == nil {
+		request.Header = http.Header{}
 	}
 
 	// Try to calculate the digest with the DigestFunc

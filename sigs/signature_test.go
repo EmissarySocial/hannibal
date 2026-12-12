@@ -66,3 +66,9 @@ func TestParseSignature_MastodonWithWhitespace(t *testing.T) {
 	require.Equal(t, []string{"(request-target)", "host", "date", "digest"}, signature.Headers)
 	require.Equal(t, testBytes, signature.Signature)
 }
+
+// TestGetSignature_NilRequest confirms that a nil request has no signature
+func TestGetSignature_NilRequest(t *testing.T) {
+	require.Equal(t, "", GetSignature(nil))
+	require.False(t, HasSignature(nil))
+}

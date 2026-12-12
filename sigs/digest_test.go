@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,4 +46,16 @@ func TestVerifyDigest_PixelFed(t *testing.T) {
 
 	err := VerifyDigest(request, crypto.SHA256)
 	require.Nil(t, err)
+}
+
+// TestApplyDigest_NilDigestFunc confirms that a missing DigestFunc is an error, and sets no header
+func TestApplyDigest_NilDigestFunc(t *testing.T) {
+
+	request, err := http.NewRequest(http.MethodPost, "https://example.com/inbox", bytes.NewReader([]byte(`{"type":"Note"}`)))
+	require.NoError(t, err)
+
+	err = ApplyDigest(request, "SHA-256", nil)
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
+	require.Empty(t, request.Header.Get(FieldDigest))
 }
