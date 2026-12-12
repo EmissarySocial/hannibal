@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestUniquer confirms IsUnique returns TRUE the first time it sees a value and
@@ -86,4 +87,40 @@ func TestUniquer_Range_EarlyStop(t *testing.T) {
 
 	assert.Equal(t, []int{1, 2}, collected)
 	assert.Equal(t, 2, pulled)
+}
+
+// TestUniquer_ZeroValue confirms that a Uniquer made without NewUniquer works as one made with it
+func TestUniquer_ZeroValue(t *testing.T) {
+
+	t.Run("IsUnique", func(t *testing.T) {
+		var u Uniquer[string]
+		require.True(t, u.IsUnique("a"))
+		require.False(t, u.IsUnique("a"))
+	})
+
+	t.Run("IsDuplicate", func(t *testing.T) {
+		var u Uniquer[string]
+		require.False(t, u.IsDuplicate("a"))
+		require.True(t, u.IsDuplicate("a"))
+	})
+
+	t.Run("Range", func(t *testing.T) {
+		var u Uniquer[string]
+		require.Equal(t, []string{"a", "b"}, slices.Collect(u.Range(slices.Values([]string{"a", "b", "a"}))))
+	})
+}
+
+// TestUniquer_NilPointer confirms that a nil Uniquer records nothing, and reports no value as unique
+func TestUniquer_NilPointer(t *testing.T) {
+
+	var u *Uniquer[string]
+
+	require.False(t, u.IsUnique("a"))
+	require.True(t, u.IsDuplicate("a"))
+	require.Empty(t, slices.Collect(u.Range(slices.Values([]string{"a", "b"}))))
+}
+
+// TestUniquer_Range_NilIterator confirms that a nil iterator yields nothing
+func TestUniquer_Range_NilIterator(t *testing.T) {
+	require.Empty(t, slices.Collect(NewUniquer[string]().Range(nil)))
 }
