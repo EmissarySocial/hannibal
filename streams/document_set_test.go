@@ -135,3 +135,20 @@ func TestSetString_NoValues(t *testing.T) {
 	require.True(t, document.SetTo("https://example.com/a", "https://example.com/b"))
 	require.Equal(t, sliceof.String{"https://example.com/a", "https://example.com/b"}, document.To().IDs())
 }
+
+// TestDocument_Setters_NilPointer confirms that every setter on a nil Document writes nothing,
+// and reports that it wrote nothing
+func TestDocument_Setters_NilPointer(t *testing.T) {
+
+	var document *Document
+
+	require.NotPanics(t, func() { document.SetProperty("name", "Alice") })
+	require.NotPanics(t, func() { document.RemoveProperty("name") })
+	require.False(t, document.SetString("name", "Alice"))
+	require.False(t, document.SetString("name"))
+	require.False(t, document.Append("to", "https://example.com"))
+	require.False(t, document.AppendString("to", "https://example.com"))
+	require.False(t, document.SetID("https://example.com"))
+	require.False(t, document.SetTo("https://example.com"))
+	require.False(t, document.AppendCC("https://example.com"))
+}

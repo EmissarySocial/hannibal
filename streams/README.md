@@ -76,7 +76,8 @@ case streams.InteractionDenied:        // do not offer the interaction
 A Document loads linked documents through its `Client` whenever you read a property that holds only a
 URL. The [clients](../clients/README.md) package provides layers you can stack on top of the HTTP
 client. `NewOptionsClient` wraps any client so that every document it returns, and every document
-loaded from those, carries the same set of load options.
+loaded from those, carries the same set of load options. A Document made without `NewDocument`, such
+as a zero value, has a `NilClient`, which loads nothing.
 
 ```go
 // Bind a document to a client that adds options to every load it makes

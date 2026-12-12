@@ -94,6 +94,17 @@ func (document Document) getValue() property.Value {
 	return document.value
 }
 
+// getHead returns the first item of the document's value. A property.Value whose Head breaks
+// its contract by returning nil reads as nil.
+func (document Document) getHead() property.Value {
+
+	if head := document.getValue().Head(); head != nil {
+		return head
+	}
+
+	return property.Nil{}
+}
+
 /******************************************
  * Introspection Methods
  ******************************************/
@@ -215,12 +226,19 @@ func (document Document) Get(key string) Document {
 	}
 
 	// Retrieve the value from the property.Value
-	if value := document.getValue().Get(key); !value.IsNil() {
-		return document.sub(value)
+	value := document.getValue().Get(key)
+
+	// RULE: A property.Value whose Get breaks its contract by returning nil reads as empty
+	if value == nil {
+		return NilDocument()
 	}
 
 	// Nil document if the property doesn't exist
-	return NilDocument()
+	if value.IsNil() {
+		return NilDocument()
+	}
+
+	return document.sub(value)
 }
 
 /******************************************
@@ -263,7 +281,7 @@ func (document Document) Bool() bool {
 		return getter.Bool()
 	}
 
-	return convert.Bool(document.getValue().Head().Raw())
+	return convert.Bool(document.getHead().Raw())
 }
 
 // Float returns the current object as a floating-point value
@@ -273,7 +291,7 @@ func (document Document) Float() float64 {
 		return getter.Float()
 	}
 
-	return convert.Float(document.getValue().Head().Raw())
+	return convert.Float(document.getHead().Raw())
 }
 
 // Int returns the current object as an integer value
@@ -283,7 +301,7 @@ func (document Document) Int() int {
 		return getter.Int()
 	}
 
-	return convert.Int(document.getValue().Head().Raw())
+	return convert.Int(document.getHead().Raw())
 }
 
 // Load retrieves a JSON-LD document from its remote server
@@ -387,7 +405,7 @@ func (document Document) UnsafeString() string {
 		return getter.String()
 	}
 
-	return convert.String(document.getValue().Head().Raw())
+	return convert.String(document.getHead().Raw())
 }
 
 // UnsafeStringStrict returns the value exactly as the other server wrote it, and only when it
@@ -408,7 +426,7 @@ func (document Document) Time() time.Time {
 		return getter.Time()
 	}
 
-	return convert.Time(document.getValue().Head().Raw())
+	return convert.Time(document.getHead().Raw())
 }
 
 /******************************************
@@ -458,33 +476,56 @@ func (document Document) NotEmpty() bool {
  * Helpers
  ******************************************/
 
-// Client returns the HTTP client used for this document
+// Client returns the HTTP client used for this document. A Document made without NewDocument,
+// or a nil Document, returns a Client that loads nothing.
 func (document *Document) Client() Client {
-	return document.client
+	return document.getClient()
 }
 
 // SetValue sets the value of this document to a new value.
 func (document *Document) SetValue(value property.Value) {
-	document.value = value
+
+	// RULE: A nil Document has nowhere to keep the value
+	if document == nil {
+		return
+	}
+
+	// NewValue reads a nil pointer as Nil, so no method is ever called on one
+	document.value = property.NewValue(value)
 }
 
 // WithOptions applies the provided options to the Document in place.
 func (document *Document) WithOptions(options ...DocumentOption) {
+
+	// RULE: A nil Document has nothing for an option to configure
+	if document == nil {
+		return
+	}
+
 	for _, option := range options {
+
+		// RULE: A nil option configures nothing
+		if option == nil {
+			continue
+		}
+
 		option(document)
 	}
 }
 
 // AddOptions returns a copy of the Document with the provided options applied.
 func (document Document) AddOptions(options ...DocumentOption) Document {
-	for _, option := range options {
-		option(&document)
-	}
+	document.WithOptions(options...)
 	return document
 }
 
 // getClient returns the Document's Client. A Document made without NewDocument has none, and loads nothing.
 func (document *Document) getClient() Client {
+
+	// RULE: A nil Document has no Client, so it loads nothing
+	if document == nil {
+		return NewNilClient()
+	}
 
 	if document.client != nil {
 		return document.client

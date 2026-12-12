@@ -14,6 +14,12 @@ type DocumentOption func(*Document)
 // leaves the Document able to load nothing.
 func WithClient(client Client) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		if client == nil {
 			doc.client = NewNilClient()
 		} else {
@@ -26,6 +32,12 @@ func WithClient(client Client) DocumentOption {
 // no cache, using the provided options on every request
 func WithDefaultClient(options ...remote.Option) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.client = NewDefaultClient(options...)
 	}
 }
@@ -33,6 +45,12 @@ func WithDefaultClient(options ...remote.Option) DocumentOption {
 // WithHTTPHeader attaches an HTTP header to the document
 func WithHTTPHeader(httpHeader http.Header) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.httpHeader = httpHeader
 	}
 }
@@ -41,6 +59,12 @@ func WithHTTPHeader(httpHeader http.Header) DocumentOption {
 // option that sets a single metadata field.
 func WithMetadata(value metadata.Metadata) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.Metadata = value
 	}
 }
@@ -48,6 +72,12 @@ func WithMetadata(value metadata.Metadata) DocumentOption {
 // WithNoStore marks the document so that no cache ever writes it.  Apply it after WithMetadata.
 func WithNoStore() DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.Metadata.NoStore = true
 	}
 }
@@ -60,6 +90,12 @@ func WithLabels(labels metadata.LabelSet) DocumentOption {
 	labels = labels.Clone()
 
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.Metadata.Labels = labels.Clone()
 	}
 }
@@ -68,6 +104,12 @@ func WithLabels(labels metadata.LabelSet) DocumentOption {
 // the related URL together.  Apply it after WithMetadata.
 func WithRelation(relationType string, href string) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.Metadata.RelationType = relationType
 		doc.Metadata.RelationHref = href
 	}
@@ -76,6 +118,12 @@ func WithRelation(relationType string, href string) DocumentOption {
 // WithDocumentCategory records the document's high-level category.  Apply it after WithMetadata.
 func WithDocumentCategory(category string) DocumentOption {
 	return func(doc *Document) {
+
+		// RULE: A nil Document has nothing for an option to configure
+		if doc == nil {
+			return
+		}
+
 		doc.Metadata.DocumentCategory = category
 	}
 }

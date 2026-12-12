@@ -83,7 +83,7 @@ func TestDocument_NilDocumentHasNoClient(t *testing.T) {
 	require.IsType(t, NilClient{}, emptyDocument.Client())
 
 	var zero Document
-	require.Nil(t, zero.Client())
+	require.IsType(t, NilClient{}, zero.Client())
 	require.IsType(t, NilClient{}, zero.getClient())
 }
 

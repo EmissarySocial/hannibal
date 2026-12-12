@@ -193,3 +193,13 @@ func FuzzParseDocument(f *testing.F) {
 		require.Equal(t, document.Value(), again.Value())
 	})
 }
+
+// TestDocument_UnmarshalJSON_NilPointer confirms that decoding into a nil Document returns an error
+func TestDocument_UnmarshalJSON_NilPointer(t *testing.T) {
+
+	var document *Document
+
+	err := document.UnmarshalJSON([]byte(`{"id":"https://example.com"}`))
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
+}

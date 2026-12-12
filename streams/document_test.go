@@ -3,6 +3,9 @@ package streams
 import (
 	"testing"
 
+	"time"
+
+	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
@@ -159,4 +162,121 @@ func TestNewDocument_Document(t *testing.T) {
 
 	policy := NewInteractionPolicy(map[string]any{vocab.PropertyID: "https://example.com/policy"})
 	require.Equal(t, "https://example.com/policy", NewDocument(policy).ID())
+}
+
+// rogueValue is a property.Value that breaks the interface's unwritten rules: Get, Set, Head,
+// and Tail return nil, and Raw returns the value itself
+type rogueValue struct {
+	property.Nil
+}
+
+// Get returns nil, which no property.Value should
+func (rogueValue) Get(string) property.Value {
+	return nil
+}
+
+// Set returns nil, which no property.Value should
+func (rogueValue) Set(string, any) property.Value {
+	return nil
+}
+
+// Head returns nil, which no property.Value should
+func (rogueValue) Head() property.Value {
+	return nil
+}
+
+// Tail returns nil, which no property.Value should
+func (rogueValue) Tail() property.Value {
+	return nil
+}
+
+// Raw returns the value itself, so a caller that unwraps it never reaches a plain Go value
+func (value rogueValue) Raw() any {
+	return value
+}
+
+// pointerValue is a property.Value whose methods are reached through its pointer, so each one panics on nil
+type pointerValue struct {
+	property.Nil
+}
+
+// TestDocument_Client_ZeroValue confirms that a Document made without NewDocument has a Client
+// that loads nothing, and never a nil one
+func TestDocument_Client_ZeroValue(t *testing.T) {
+
+	var document Document
+
+	client := document.Client()
+	require.NotNil(t, client)
+
+	_, err := client.Load("https://example.com/1")
+	require.Error(t, err)
+}
+
+// TestDocument_NilPointer confirms that the pointer methods of a nil Document do nothing
+func TestDocument_NilPointer(t *testing.T) {
+
+	var document *Document
+
+	require.NotPanics(t, func() { document.SetValue(property.String("x")) })
+	require.NotPanics(t, func() { document.WithOptions(WithNoStore()) })
+	require.NotNil(t, document.Client())
+}
+
+// TestDocument_WithOptions_NilOption confirms that a nil option is skipped
+func TestDocument_WithOptions_NilOption(t *testing.T) {
+
+	var document Document
+
+	require.NotPanics(t, func() { document.WithOptions(nil, WithNoStore()) })
+	require.True(t, document.Metadata.NoStore)
+
+	result := NilDocument().AddOptions(nil, WithNoStore())
+	require.True(t, result.Metadata.NoStore)
+
+	require.NotPanics(t, func() { NewDocument("x", nil) })
+}
+
+// TestDocument_RogueValue confirms that a property.Value whose methods return nil reads as empty
+func TestDocument_RogueValue(t *testing.T) {
+
+	document := NewDocument(rogueValue{})
+
+	require.True(t, document.Get(vocab.PropertyID).IsNil())
+	require.Equal(t, "", document.ID())
+	require.False(t, document.Bool())
+	require.Equal(t, 0, document.Int())
+	require.Equal(t, float64(0), document.Float())
+	require.Equal(t, "", document.UnsafeString())
+	require.Equal(t, time.Time{}, document.Time())
+	require.True(t, document.Head().IsNil())
+	require.True(t, document.Tail().IsNil())
+	require.NotNil(t, document.Map())
+}
+
+// TestDocument_TypedNilValue confirms that a nil pointer to a type that implements
+// property.Value reads as an empty Document, and none of its methods is called
+func TestDocument_TypedNilValue(t *testing.T) {
+
+	var value *pointerValue
+
+	document := NewDocument(value)
+	require.True(t, document.IsNil())
+	require.Equal(t, "", document.ID())
+
+	document = NilDocument()
+	document.SetValue(value)
+	require.True(t, document.IsNil())
+	require.Equal(t, "", document.ID())
+}
+
+// TestDocument_Get_SelfContainingList confirms that a list which holds itself reads as empty
+func TestDocument_Get_SelfContainingList(t *testing.T) {
+
+	list := make([]any, 1)
+	list[0] = list
+
+	document := NewDocument(list)
+	require.Equal(t, "", document.ID())
+	require.True(t, document.Get(vocab.PropertyName).IsNil())
 }

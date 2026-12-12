@@ -27,6 +27,11 @@ func (document *Document) UnmarshalJSON(bytes []byte) error {
 
 	const location = "hannibal.streams.Document.UnmarshalJSON"
 
+	// RULE: A nil Document has nowhere to put what it decodes
+	if document == nil {
+		return derp.Internal(location, "Document must not be nil")
+	}
+
 	// Guard against a zero-value Document, whose value is a nil interface.
 	// json.Unmarshal into &Document{} is the idiomatic call path, so this must
 	// not panic on document.getValue().Raw().

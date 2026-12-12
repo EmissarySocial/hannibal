@@ -3,6 +3,8 @@ package streams
 import (
 	"testing"
 
+	"net/http"
+
 	"github.com/benpate/hannibal/metadata"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
@@ -100,4 +102,23 @@ func TestWithMetadata_ReplacesFieldOptions(t *testing.T) {
 	kept := NewDocument(nil, WithMetadata(stored), WithNoStore())
 	require.Equal(t, "abc123", kept.Metadata.HashedID)
 	assert.True(t, kept.Metadata.NoStore)
+}
+
+// TestDocumentOption_NilDocument confirms that every option does nothing to a nil Document
+func TestDocumentOption_NilDocument(t *testing.T) {
+
+	options := map[string]DocumentOption{
+		"WithClient":           WithClient(nil),
+		"WithDefaultClient":    WithDefaultClient(),
+		"WithHTTPHeader":       WithHTTPHeader(http.Header{}),
+		"WithMetadata":         WithMetadata(metadata.New()),
+		"WithNoStore":          WithNoStore(),
+		"WithLabels":           WithLabels(nil),
+		"WithRelation":         WithRelation(vocab.RelationTypeReply, "https://example.com"),
+		"WithDocumentCategory": WithDocumentCategory(vocab.DocumentCategoryObject),
+	}
+
+	for name, option := range options {
+		require.NotPanics(t, func() { option(nil) }, name)
+	}
 }
