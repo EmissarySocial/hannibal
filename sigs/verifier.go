@@ -70,7 +70,19 @@ func Verify(request *http.Request, keyFinder PublicKeyFinder, options ...Verifie
 
 // Use applies the given options to the Verifier
 func (verifier *Verifier) Use(options ...VerifierOption) {
+
+	// RULE: A nil Verifier has nothing to change
+	if verifier == nil {
+		return
+	}
+
 	for _, option := range options {
+
+		// RULE: A nil option changes nothing
+		if option == nil {
+			continue
+		}
+
 		option(verifier)
 	}
 }
@@ -79,6 +91,11 @@ func (verifier *Verifier) Use(options ...VerifierOption) {
 func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinder) (Signature, error) {
 
 	const location = "hannibal.sigs.Verify"
+
+	// RULE: A nil Verifier has no rules to check against
+	if verifier == nil {
+		return Signature{}, derp.Internal(location, "Verifier cannot be nil")
+	}
 
 	if request == nil {
 		return Signature{}, derp.Internal(location, "Request cannot be nil")

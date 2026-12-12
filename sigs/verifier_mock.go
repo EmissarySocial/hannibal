@@ -26,6 +26,11 @@ func (mock *MockVerifier) Verify(_ *http.Request, _ PublicKeyFinder) (Signature,
 
 	const location = "hannibal.sigs.MockVerifier.Verify"
 
+	// RULE: A nil MockVerifier has no answer configured
+	if mock == nil {
+		return NewSignature(), derp.Internal(location, "MockVerifier cannot be nil")
+	}
+
 	if mock.Success {
 		signature := NewSignature()
 		signature.KeyID = mock.KeyID

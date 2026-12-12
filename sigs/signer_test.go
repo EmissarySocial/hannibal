@@ -3,14 +3,18 @@ package sigs
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -119,4 +123,110 @@ func TestGetPathAndQuery(t *testing.T) {
 // removeTabs strips every tab from s, so test fixtures can be indented in the source
 func removeTabs(s string) string {
 	return strings.ReplaceAll(s, "\t", "")
+}
+
+// TestSigner_UnusableInput confirms that Sign returns an error, and never panics, for a nil
+// request or a nil Signer, whichever fields are signed
+func TestSigner_UnusableInput(t *testing.T) {
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	fieldSets := map[string][]string{
+		"default":          nil,
+		"date only":        {FieldDate},
+		"request-target":   {FieldRequestTarget},
+		"no fields at all": {},
+	}
+
+	for name, fields := range fieldSets {
+		t.Run(name, func(t *testing.T) {
+
+			options := []SignerOption{}
+
+			if fields != nil {
+				options = append(options, SignerFields(fields...))
+			}
+
+			signer := NewSigner("https://example.com/@alice#main-key", privateKey, options...)
+
+			err := signer.Sign(nil)
+			require.Error(t, err)
+			require.True(t, derp.IsInternal(err))
+
+			_, err = signer.MakeSignature(nil)
+			require.Error(t, err)
+			require.True(t, derp.IsInternal(err))
+		})
+	}
+
+	t.Run("nil signer", func(t *testing.T) {
+
+		var signer *Signer
+
+		request, err := http.NewRequest(http.MethodGet, "https://example.com/@alice", nil)
+		require.NoError(t, err)
+
+		signer.With(SignerFields(FieldDate))
+
+		err = signer.Sign(request)
+		require.Error(t, err)
+		require.True(t, derp.IsInternal(err))
+
+		_, err = signer.MakeSignature(request)
+		require.Error(t, err)
+		require.True(t, derp.IsInternal(err))
+	})
+}
+
+// TestSigner_NilOption confirms that a nil option changes nothing
+func TestSigner_NilOption(t *testing.T) {
+
+	signer := NewSigner("https://example.com/@alice#main-key", nil, nil, SignerFields(FieldDate), nil)
+	require.Equal(t, []string{FieldDate}, signer.Fields)
+}
+
+// TestSigner_RequestWithoutHeader confirms that a request built without a Header map is signed
+func TestSigner_RequestWithoutHeader(t *testing.T) {
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	target, err := url.Parse("https://example.com/@alice/inbox")
+	require.NoError(t, err)
+
+	request := &http.Request{
+		Method: http.MethodPost,
+		URL:    target,
+		Host:   "example.com",
+		Body:   io.NopCloser(strings.NewReader(`{"type":"Note"}`)),
+	}
+
+	require.NoError(t, Sign(request, "https://example.com/@alice#main-key", privateKey))
+	require.NotEmpty(t, request.Header.Get(FieldDigest))
+	require.NotEmpty(t, request.Header.Get(FieldDate))
+	require.NotEmpty(t, request.Header.Get("Signature"))
+}
+
+// TestSigner_MalformedKey confirms that a private key with missing parts is an error, because
+// the standard library panics when it signs with one
+func TestSigner_MalformedKey(t *testing.T) {
+
+	keys := map[string]crypto.PrivateKey{
+		"empty ECDSA key":      &ecdsa.PrivateKey{},
+		"ECDSA key with curve": &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()}},
+		"empty RSA key":        &rsa.PrivateKey{},
+	}
+
+	for name, key := range keys {
+		t.Run(name, func(t *testing.T) {
+
+			request, err := http.NewRequest(http.MethodGet, "https://example.com/@alice", nil)
+			require.NoError(t, err)
+
+			err = Sign(request, "https://example.com/@alice#main-key", key)
+			require.Error(t, err)
+			require.Empty(t, request.Header.Get("Signature"))
+		})
+	}
 }

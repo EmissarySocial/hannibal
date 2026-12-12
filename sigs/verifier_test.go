@@ -225,3 +225,31 @@ type countingReporter struct {
 func (reporter *countingReporter) Report(_ error) {
 	reporter.count++
 }
+
+// TestVerifier_NilVerifier confirms that a nil Verifier returns an error, and never panics
+func TestVerifier_NilVerifier(t *testing.T) {
+
+	var verifier *Verifier
+
+	request, err := http.NewRequest(http.MethodGet, "https://example.com/@alice", nil)
+	require.NoError(t, err)
+
+	verifier.Use(VerifierIgnoreTimeout())
+
+	_, err = verifier.Verify(request, func(string) (PublicKey, error) { return PublicKey{}, nil })
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
+}
+
+// TestVerifier_NilOption confirms that a nil option changes nothing
+func TestVerifier_NilOption(t *testing.T) {
+
+	verifier := NewVerifier(nil, VerifierTimeout(5), nil)
+	require.Equal(t, 5, verifier.Timeout)
+
+	request, err := http.NewRequest(http.MethodGet, "https://example.com/@alice", nil)
+	require.NoError(t, err)
+
+	_, err = Verify(request, func(string) (PublicKey, error) { return PublicKey{}, nil }, nil)
+	require.Error(t, err, "an unsigned request is still refused")
+}

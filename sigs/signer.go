@@ -68,7 +68,19 @@ func Sign(request *http.Request, publicKeyID string, privateKey crypto.PrivateKe
 
 // With applies the given options to the Signer.
 func (signer *Signer) With(options ...SignerOption) {
+
+	// RULE: A nil Signer has nothing to change
+	if signer == nil {
+		return
+	}
+
 	for _, option := range options {
+
+		// RULE: A nil option changes nothing
+		if option == nil {
+			continue
+		}
+
 		option(signer)
 	}
 }
@@ -78,7 +90,8 @@ func (signer *Signer) Sign(request *http.Request) error {
 
 	const location = "hannibal.sigs.Sign"
 
-	// Try to generate a signature
+	// Try to generate a signature. MakeSignature refuses a nil Signer or request, and
+	// makes sure that the request has a Header.
 	signature, err := signer.MakeSignature(request)
 
 	if err != nil {
@@ -97,6 +110,21 @@ func (signer *Signer) Sign(request *http.Request) error {
 func (signer *Signer) MakeSignature(request *http.Request) (Signature, error) {
 
 	const location = "hannibal.sigs.MakeSignature"
+
+	// RULE: A nil Signer has no key to sign with
+	if signer == nil {
+		return Signature{}, derp.Internal(location, "Signer cannot be nil")
+	}
+
+	// RULE: A nil request has nothing to sign
+	if request == nil {
+		return Signature{}, derp.Internal(location, "Request cannot be nil")
+	}
+
+	// RULE: A request built without a Header map gets one, because writing to a nil map panics
+	if request.Header == nil {
+		request.Header = http.Header{}
+	}
 
 	signature := NewSignature()
 
@@ -213,9 +241,18 @@ func makeSignatureHash(plaintext string, digestAlgorithm crypto.Hash) ([]byte, e
 
 // makeSignedDigest signs the given digest using the provided private key.  It returns
 // an error if the private key is not an RSA or ECDSA key.
-func makeSignedDigest(digest []byte, hash crypto.Hash, privateKey crypto.PrivateKey) ([]byte, error) {
+func makeSignedDigest(digest []byte, hash crypto.Hash, privateKey crypto.PrivateKey) (result []byte, err error) {
 
 	const location = "hannibal.sigs.makeSignedDigest"
+
+	// RULE: The standard library panics on a key with missing parts, such as an ECDSA key
+	// with no curve. The value is never attached, because it is a secret.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = nil
+			err = derp.Internal(location, "Private key is malformed", fmt.Sprintf("type: %T", privateKey))
+		}
+	}()
 
 	switch typedValue := privateKey.(type) {
 
