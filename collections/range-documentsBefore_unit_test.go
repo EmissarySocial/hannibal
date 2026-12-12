@@ -128,3 +128,9 @@ func TestRangeDocumentsBefore_KeepsReading(t *testing.T) {
 	got := collectIDs(RangeDocumentsBefore(input, base.Unix()))
 	assert.Equal(t, []string{"https://example.com/earlier", "https://example.com/earliest"}, got)
 }
+
+// TestRangeDocumentsBefore_NilIterator confirms that a nil iterator is read as an empty one
+func TestRangeDocumentsBefore_NilIterator(t *testing.T) {
+	assert.Empty(t, collectIDs(RangeDocumentsBefore(nil, 0)))
+	assert.Empty(t, collectIDs(RangeDocumentsBefore(nil, time.Now().Unix())))
+}

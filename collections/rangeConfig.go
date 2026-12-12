@@ -17,6 +17,12 @@ func newRangeConfig(options ...Option) RangeConfig {
 
 	// Apply each option to the config
 	for _, option := range options {
+
+		// RULE: A nil option does nothing
+		if option == nil {
+			continue
+		}
+
 		option(&config)
 	}
 

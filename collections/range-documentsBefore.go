@@ -13,6 +13,11 @@ func RangeDocumentsBefore(iterator iter.Seq[streams.Document], beforeUnix int64)
 
 	return func(yield func(streams.Document) bool) {
 
+		// RULE: A nil iterator is empty
+		if iterator == nil {
+			return
+		}
+
 		// Determine if there is a timestamp to filter by.
 		hasLimit := (beforeUnix > 0)
 

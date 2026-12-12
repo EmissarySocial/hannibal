@@ -234,6 +234,30 @@ func TestRangeDocuments_DefaultMaxDocuments(t *testing.T) {
 	assert.Equal(t, defaultMaxDocuments, documents)
 }
 
+// TestRangePages_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestRangePages_NilOption(t *testing.T) {
+
+	pages := 0
+
+	for range RangePages(cyclicCollection(), nil, WithMaxPages(3), nil) {
+		pages++
+	}
+
+	assert.Equal(t, 3, pages)
+}
+
+// TestRangeDocuments_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestRangeDocuments_NilOption(t *testing.T) {
+
+	got := collectIDs(RangeDocuments(cyclicCollection(), nil, WithMaxDocuments(3), nil))
+
+	assert.Equal(t, []string{
+		"https://example.com/reply/1",
+		"https://example.com/reply/2",
+		"https://example.com/reply/1",
+	}, got)
+}
+
 // inlineCollection builds a single-page OrderedCollection with the given item IDs
 // inline (no remote paging required).
 func inlineCollection(itemIDs ...string) streams.Document {

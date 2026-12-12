@@ -73,6 +73,14 @@ func TestCountItems_Options(t *testing.T) {
 	assert.Equal(t, 2, count)
 }
 
+// TestCountItems_NilOption confirms that a nil Option is skipped, and is not reported as an error
+func TestCountItems_NilOption(t *testing.T) {
+
+	count, err := CountItems(cyclicCollection(), nil, WithMaxPages(4))
+	require.NoError(t, err)
+	assert.Equal(t, 4, count)
+}
+
 // panicClient is a streams.Client that panics whenever it is asked to load anything
 type panicClient struct{}
 

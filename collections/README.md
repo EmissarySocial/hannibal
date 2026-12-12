@@ -46,7 +46,7 @@ for document := range collections.RangeDocuments(outbox) {
 }
 ```
 
-`RangeDocumentsBefore` filters by date instead. Its second argument is a Unix timestamp in seconds, and it yields the documents whose `published` time is at or before that moment. A timestamp of zero or less yields everything.
+`RangeDocumentsBefore` filters by date instead. Its second argument is a Unix timestamp in seconds, and it yields the documents whose `published` time is at or before that moment. A timestamp of zero or less yields everything, and a nil iterator yields nothing.
 
 ```go
 // Skip everything published in the last week
@@ -57,4 +57,4 @@ for document := range collections.RangeDocumentsBefore(collections.RangeDocument
 }
 ```
 
-The filter skips a newer document and keeps reading, so on its own it still walks the whole collection. Break out of the loop once you have what you need. `WithMaxPages` and `WithMaxDocuments`, passed to `RangeDocuments`, cap a traversal from the start.
+The filter skips a newer document and keeps reading, so on its own it still walks the whole collection. Break out of the loop once you have what you need. `WithMaxPages` and `WithMaxDocuments`, passed to `RangeDocuments`, cap a traversal from the start. A nil option is skipped.
