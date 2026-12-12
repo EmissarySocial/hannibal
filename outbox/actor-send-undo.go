@@ -14,6 +14,11 @@ import (
 // addressees and to everyone that the builder of its type sends it to.
 func (actor *Actor) SendUndo(activity streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendUndo: " + activity.ID())
 	}

@@ -15,6 +15,11 @@ func (actor *Actor) SendDelete(document streams.Document) {
 
 	const location = "hannibal.outbox.Actor.SendDelete"
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	documentID := document.ID()
 
 	if canDebug() {

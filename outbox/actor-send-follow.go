@@ -10,6 +10,11 @@ import (
 // SendFollow sends a "Follow" request to the designated remote Actor.
 func (actor *Actor) SendFollow(followID string, remoteActorID string) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendFollow: " + followID)
 	}

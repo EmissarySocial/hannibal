@@ -12,6 +12,11 @@ import (
 // followers and the object's addressees.
 func (actor *Actor) SendDislike(dislikeID string, object streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendDislike: " + dislikeID)
 	}

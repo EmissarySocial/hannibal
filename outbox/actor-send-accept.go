@@ -11,6 +11,11 @@ import (
 // The Accept has the id acceptID, and embeds the activity as its object.
 func (actor *Actor) SendAccept(acceptID string, activity streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendAccept: " + acceptID)
 	}

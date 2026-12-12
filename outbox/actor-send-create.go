@@ -12,6 +12,11 @@ import (
 // "Article") to the Actor's followers and the document's addressees.
 func (actor *Actor) SendCreate(document streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendCreate: " + document.ID())
 	}

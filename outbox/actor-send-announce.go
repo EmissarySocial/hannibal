@@ -12,6 +12,11 @@ import (
 // object's addressees.
 func (actor *Actor) SendAnnounce(announceID string, object streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendAnnounce: " + announceID)
 	}

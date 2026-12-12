@@ -12,6 +12,11 @@ import (
 // followers and the document's addressees.
 func (actor *Actor) SendUpdate(document streams.Document) {
 
+	// RULE: A nil Actor sends nothing
+	if actor == nil {
+		return
+	}
+
 	if canDebug() {
 		log.Debug().Msg("outbox.Actor.SendUpdate: " + document.ID())
 	}

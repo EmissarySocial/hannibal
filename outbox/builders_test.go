@@ -93,3 +93,55 @@ func assertDelivered(t *testing.T, build func(actor *Actor, recorder *inboxRecor
 	assert.Equal(t, "https://example.com/users/alice", body.GetString(vocab.PropertyActor),
 		"the actor field must be the actor URL string")
 }
+
+// builders returns a call to every SendXxx builder, each with a document that names no one, so
+// that only the Actor's followers could receive it
+func builders() map[string]func(actor *Actor) {
+
+	note := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/notes/1", vocab.PropertyType: vocab.ObjectTypeNote})
+	like := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/likes/1", vocab.PropertyType: vocab.ActivityTypeLike, vocab.PropertyObject: note.Map()})
+
+	return map[string]func(actor *Actor){
+		"SendCreate":   func(actor *Actor) { actor.SendCreate(note) },
+		"SendUpdate":   func(actor *Actor) { actor.SendUpdate(note) },
+		"SendDelete":   func(actor *Actor) { actor.SendDelete(note) },
+		"SendLike":     func(actor *Actor) { actor.SendLike("https://example.com/likes/1", note) },
+		"SendDislike":  func(actor *Actor) { actor.SendDislike("https://example.com/dislikes/1", note) },
+		"SendAnnounce": func(actor *Actor) { actor.SendAnnounce("https://example.com/announces/1", note) },
+		"SendAccept":   func(actor *Actor) { actor.SendAccept("https://example.com/accepts/1", note) },
+		"SendFollow":   func(actor *Actor) { actor.SendFollow("https://example.com/follows/1", "") },
+		"SendUndo":     func(actor *Actor) { actor.SendUndo(like) },
+	}
+}
+
+// TestSendBuilders_NoFollowers verifies that every builder runs, and sends nothing, for an
+// Actor whose followers iterator is nil
+func TestSendBuilders_NoFollowers(t *testing.T) {
+
+	for name, build := range builders() {
+		t.Run(name, func(t *testing.T) {
+
+			recorder := newInboxRecorder(t)
+
+			zero := Actor{}
+			build(&zero)
+
+			withNil := newSendingActor(t, recorder)
+			withNil.With(WithFollowers(nil))
+			build(&withNil)
+
+			require.Zero(t, recorder.count())
+		})
+	}
+}
+
+// TestSendBuilders_NilActor verifies that every builder does nothing on a nil Actor
+func TestSendBuilders_NilActor(t *testing.T) {
+
+	for name, build := range builders() {
+		t.Run(name, func(t *testing.T) {
+			var actor *Actor
+			require.NotPanics(t, func() { build(actor) })
+		})
+	}
+}
