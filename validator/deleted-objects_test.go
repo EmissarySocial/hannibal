@@ -154,3 +154,9 @@ func TestDeletedObject_AnotherOrigin(t *testing.T) {
 		assert.Equal(t, ResultInvalid, DeletedObject{allowPrivateIPs: true}.Validate(blankRequest(), &presentActivity), name)
 	}
 }
+
+// TestDeletedObject_NilActivity confirms that a nil activity is refused, and never fetched
+func TestDeletedObject_NilActivity(t *testing.T) {
+	assert.Equal(t, ResultInvalid, NewDeletedObject().Validate(httptest.NewRequest(http.MethodPost, "https://example.com/inbox", nil), nil))
+	assert.Equal(t, ResultInvalid, NewDeletedObject().Validate(nil, nil))
+}

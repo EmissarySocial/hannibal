@@ -24,6 +24,11 @@ func (v DeletedObject) Validate(_ *http.Request, activity *streams.Document) Res
 
 	const location = "hannibal.validator.DeletedObject.Validate"
 
+	// RULE: A missing activity is refused, because there is nothing to validate
+	if activity == nil {
+		return ResultInvalid
+	}
+
 	// Only validate "Delete" activities
 	if activity.Type() != vocab.ActivityTypeDelete {
 		return ResultUnknown

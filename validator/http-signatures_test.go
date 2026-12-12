@@ -586,3 +586,25 @@ func TestChain_DeleteFromADeletedAccount(t *testing.T) {
 	require.Equal(t, ResultUnknown, keyGone.Validate(request, &elsewhere))
 	require.Equal(t, ResultValid, DeletedObject{allowPrivateIPs: true}.Validate(request, &elsewhere))
 }
+
+// TestHTTPSig_MissingArguments confirms that a nil request or a nil activity is refused, with or
+// without a key finder, instead of being verified
+func TestHTTPSig_MissingArguments(t *testing.T) {
+
+	const actorID = "https://example.com/users/alice"
+
+	request, keyFinder := signedRequestForActor(t, actorID+"#main-key")
+	activity := actorDocument(actorID)
+
+	for name, v := range map[string]HTTPSig{"key finder": NewHTTPSig(keyFinder), "default key finder": NewHTTPSig(nil)} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, ResultInvalid, v.Validate(nil, &activity), "nil request")
+			require.Equal(t, ResultInvalid, v.Validate(request, nil), "nil activity")
+			require.Equal(t, ResultInvalid, v.Validate(nil, nil), "nil request and activity")
+
+			signature, result := v.Signature(nil)
+			require.Equal(t, ResultInvalid, result, "signature of a nil request")
+			require.Empty(t, signature.ActorID())
+		})
+	}
+}

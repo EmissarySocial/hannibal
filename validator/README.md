@@ -24,3 +24,5 @@ A validator returns one of three results, and the router walks the chain accordi
 - **`MatchActor`** confirms the activity's actor matches an expected actor ID. It compares the `actor` as the activity writes it, and loads nothing.
 - **`DeletedObject`** confirms a `Delete` activity refers to an object that is actually gone. It fetches the object's URL, and the `Delete` is valid when the answer is 404, 410, or a `Tombstone`. Any other document means the object still exists, and the `Delete` is invalid.
 - **`None`** accepts every activity without checking it (always `ResultValid`). Use it only on routes that authenticate requests some other way, such as with a cookie or an API key.
+
+`HTTPSig`, `MatchActor`, and `DeletedObject` return `ResultInvalid` for a nil activity, and `HTTPSig` does the same for a nil request.

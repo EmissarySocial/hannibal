@@ -54,6 +54,11 @@ func (validator HTTPSig) WithOptions(options ...sigs.VerifierOption) HTTPSig {
 // request is signed with a valid key, by the actor that the activity names.
 func (validator HTTPSig) Validate(request *http.Request, activity *streams.Document) Result {
 
+	// RULE: A missing activity names no actor for the signature to match
+	if activity == nil {
+		return ResultInvalid
+	}
+
 	// Try to use the KeyFinder configured in this Validator.
 	keyFinder := validator.keyFinder
 
@@ -111,6 +116,11 @@ func (validator HTTPSig) Signature(request *http.Request) (sigs.Signature, Resul
 
 // verify checks the request's HTTP signature against the key that the finder returns
 func (validator HTTPSig) verify(request *http.Request, keyFinder sigs.PublicKeyFinder) (sigs.Signature, Result) {
+
+	// RULE: A missing request carries no signature to verify, and is refused
+	if request == nil {
+		return sigs.Signature{}, ResultInvalid
+	}
 
 	if !sigs.HasSignature(request) {
 		return sigs.Signature{}, ResultUnknown

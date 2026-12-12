@@ -23,6 +23,11 @@ func NewMatchActor(actorID string) MatchActor {
 // actor is the expected actor, and ResultInvalid otherwise.
 func (validator MatchActor) Validate(_ *http.Request, activity *streams.Document) Result {
 
+	// RULE: A missing activity names no actor, so it cannot match
+	if activity == nil {
+		return ResultInvalid
+	}
+
 	// The actor is read as an ID, which loads nothing. `Actor()` would compare the id that
 	// the actor's own server answers with.
 	if activity.ActorID() == validator.actorID {

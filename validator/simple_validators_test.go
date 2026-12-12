@@ -95,3 +95,11 @@ func TestMatchActor_BareURL(t *testing.T) {
 		assert.Empty(t, client.loaded, "the actor must not be loaded")
 	})
 }
+
+// TestSimpleValidators_MissingArguments confirms that MatchActor refuses a nil activity, and
+// that None accepts one, as it accepts everything
+func TestSimpleValidators_MissingArguments(t *testing.T) {
+	assert.Equal(t, ResultInvalid, NewMatchActor("https://example.com/users/alice").Validate(blankRequest(), nil))
+	assert.Equal(t, ResultInvalid, NewMatchActor("").Validate(nil, nil), "an empty actor ID matches no missing activity")
+	assert.Equal(t, ResultValid, NewNone().Validate(nil, nil))
+}
