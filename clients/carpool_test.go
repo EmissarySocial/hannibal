@@ -268,6 +268,70 @@ func TestCarpoolClient_Delegates(t *testing.T) {
 	require.True(t, inner.rootClientSet)
 }
 
+// TestCarpoolClient_NilInnerClient confirms that a CarpoolClient with no inner client returns
+// errors instead of panicking, before any rider can join its Load.
+func TestCarpoolClient_NilInnerClient(t *testing.T) {
+
+	clients := map[string]*CarpoolClient{
+		"Client(nil)": NewCarpool().Client(nil, testSigner),
+		"zero value":  {},
+	}
+
+	for name, client := range clients {
+		t.Run(name, func(t *testing.T) {
+
+			result, err := client.Load("https://example.com/actor")
+			require.True(t, derp.IsInternal(err), "load")
+			require.True(t, result.IsNil())
+
+			result, err = client.Load("https://example.com/actor", "an option")
+			require.True(t, derp.IsInternal(err), "load with options")
+			require.True(t, result.IsNil())
+
+			err = client.Save(streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/actor"}))
+			require.True(t, derp.IsInternal(err), "save")
+
+			err = client.Delete("https://example.com/actor")
+			require.True(t, derp.IsInternal(err), "delete")
+
+			// SetRootClient records the root, and has no inner client to pass it to
+			client.SetRootClient(client)
+		})
+	}
+}
+
+// TestCarpoolClient_NilReceiver confirms that every method of a nil *CarpoolClient returns an
+// error or does nothing, instead of panicking.
+func TestCarpoolClient_NilReceiver(t *testing.T) {
+
+	var client *CarpoolClient
+
+	result, err := client.Load("https://example.com/actor")
+	require.True(t, derp.IsInternal(err), "load")
+	require.True(t, result.IsNil())
+
+	require.True(t, derp.IsInternal(client.Save(streams.NilDocument())), "save")
+	require.True(t, derp.IsInternal(client.Delete("https://example.com/actor")), "delete")
+
+	client.SetRootClient(&mockInnerClient{})
+}
+
+// TestCarpoolClient_NilCarpool confirms that a client from a nil *Carpool loads through its inner
+// client alone, with no Carpool to share the Load.
+func TestCarpoolClient_NilCarpool(t *testing.T) {
+
+	var carpool *Carpool
+
+	inner := &mockInnerClient{
+		loadResult: streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/actor"}),
+	}
+
+	result, err := carpool.Client(inner, testSigner).Load("https://example.com/actor")
+	require.NoError(t, err)
+	require.Equal(t, "https://example.com/actor", result.ID())
+	require.Equal(t, "https://example.com/actor", inner.lastLoadURL)
+}
+
 /******************************************
  * Helpers
  ******************************************/

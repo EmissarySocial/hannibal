@@ -27,7 +27,7 @@ actor, _ := client.Load("https://example.com/@me")
 key, _ := client.Load("https://example.com/@me#main-key")
 ```
 
-`Save`, `Delete`, and `SetRootClient` delegate to the inner client unchanged.
+`Save`, `Delete`, and `SetRootClient` delegate to the inner client unchanged. A `HashLookup` made without an inner client returns a 500 error from `Load`, `Save`, and `Delete`.
 
 ## Carpool
 
@@ -47,4 +47,4 @@ The signer is part of the grouping key, because a remote server may answer each 
 
 Every caller that shares a Load receives its own deep copy of the document, bound to its own client stack, so follow-up loads are signed and filtered as that caller. A Load that passes any options runs alone, because the Carpool cannot tell whether two sets of options ask for the same result. A Carpool covers one process; servers behind a load balancer each have their own.
 
-`Save`, `Delete`, and `SetRootClient` delegate to the inner client.
+`Save`, `Delete`, and `SetRootClient` delegate to the inner client. A `CarpoolClient` without an inner client returns a 500 error from `Load`, `Save`, and `Delete` before it joins any Load, and a client made from a nil `*Carpool` loads alone.

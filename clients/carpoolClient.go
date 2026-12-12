@@ -20,10 +20,25 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 
 	const location = "hannibal.clients.CarpoolClient.Load"
 
+	// RULE: A missing client is refused here, before any rider can join this Load,
+	// because a panic inside the Carpool would be raised again in every rider
+	if client == nil {
+		return streams.NilDocument(), derp.Internal(location, "CarpoolClient must not be nil", url)
+	}
+
+	if client.innerClient == nil {
+		return streams.NilDocument(), derp.Internal(location, "CarpoolClient has no inner client", url)
+	}
+
 	// RULE: Options are opaque here, so two calls with options cannot be proven to want the same
 	// result.  A caller that passes any option (a forced refresh, a reveal) always loads alone.
 	if len(options) > 0 {
 		return client.innerClient.Load(url, options...)
+	}
+
+	// RULE: A client made from a nil Carpool has no one to share with, so it loads alone
+	if client.carpool == nil {
+		return client.innerClient.Load(url)
 	}
 
 	// RULE: A remote server may answer each signer differently, so riders share a Load only when
@@ -64,16 +79,45 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 
 // Save stores the Document in the underlying cache.
 func (client *CarpoolClient) Save(document streams.Document) error {
+
+	const location = "hannibal.clients.CarpoolClient.Save"
+
+	// RULE: A CarpoolClient without an inner client has nothing to save to
+	if client == nil {
+		return derp.Internal(location, "CarpoolClient must not be nil")
+	}
+
+	if client.innerClient == nil {
+		return derp.Internal(location, "CarpoolClient has no inner client")
+	}
+
 	return client.innerClient.Save(document)
 }
 
 // Delete removes a document from the underlying client's cache.
 func (client *CarpoolClient) Delete(documentID string) error {
+
+	const location = "hannibal.clients.CarpoolClient.Delete"
+
+	// RULE: A CarpoolClient without an inner client has nothing to delete from
+	if client == nil {
+		return derp.Internal(location, "CarpoolClient must not be nil", documentID)
+	}
+
+	if client.innerClient == nil {
+		return derp.Internal(location, "CarpoolClient has no inner client", documentID)
+	}
+
 	return client.innerClient.Delete(documentID)
 }
 
 // SetRootClient records the top-level client and passes it down to the underlying client.
 func (client *CarpoolClient) SetRootClient(rootClient streams.Client) {
+
+	// RULE: A nil CarpoolClient has nowhere to record the root
+	if client == nil {
+		return
+	}
 
 	client.rootClient = rootClient
 

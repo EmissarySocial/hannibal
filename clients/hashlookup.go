@@ -26,6 +26,11 @@ func (client HashLookup) Load(url string, options ...any) (streams.Document, err
 
 	const location = "hannibal.clients.HashLookup.Load"
 
+	// RULE: A HashLookup made without an inner client has nothing to load from
+	if client.innerClient == nil {
+		return streams.NilDocument(), derp.Internal(location, "HashLookup has no inner client", url)
+	}
+
 	// Try to find a hash in the URL
 	baseURL, hash, found := strings.Cut(url, "#")
 
@@ -74,11 +79,27 @@ func (client HashLookup) Load(url string, options ...any) (streams.Document, err
 
 // Save stores the Document in the underlying cache.
 func (client HashLookup) Save(document streams.Document) error {
+
+	const location = "hannibal.clients.HashLookup.Save"
+
+	// RULE: A HashLookup made without an inner client has nothing to save to
+	if client.innerClient == nil {
+		return derp.Internal(location, "HashLookup has no inner client")
+	}
+
 	return client.innerClient.Save(document)
 }
 
 // Delete removes a document from the underlying client's cache.
 func (client HashLookup) Delete(documentID string) error {
+
+	const location = "hannibal.clients.HashLookup.Delete"
+
+	// RULE: A HashLookup made without an inner client has nothing to delete from
+	if client.innerClient == nil {
+		return derp.Internal(location, "HashLookup has no inner client", documentID)
+	}
+
 	return client.innerClient.Delete(documentID)
 }
 

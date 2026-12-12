@@ -419,3 +419,35 @@ func TestHashLookup_VerifiesProof(t *testing.T) {
 		require.Equal(t, actorID, signerID)
 	}
 }
+
+// TestHashLookup_NilInnerClient confirms that a HashLookup with no inner client returns
+// errors instead of panicking, whether it was built by NewHashLookup(nil) or as a zero value.
+func TestHashLookup_NilInnerClient(t *testing.T) {
+
+	clients := map[string]HashLookup{
+		"NewHashLookup(nil)": NewHashLookup(nil),
+		"zero value":         {},
+	}
+
+	for name, client := range clients {
+		t.Run(name, func(t *testing.T) {
+
+			result, err := client.Load("https://example.com/actor")
+			require.True(t, derp.IsInternal(err), "load without a hash")
+			require.True(t, result.IsNil())
+
+			result, err = client.Load("https://example.com/actor#main-key")
+			require.True(t, derp.IsInternal(err), "load with a hash")
+			require.True(t, result.IsNil())
+
+			err = client.Save(streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/actor"}))
+			require.True(t, derp.IsInternal(err), "save")
+
+			err = client.Delete("https://example.com/actor")
+			require.True(t, derp.IsInternal(err), "delete")
+
+			// SetRootClient has nothing to pass the root to, and does nothing
+			client.SetRootClient(client)
+		})
+	}
+}
