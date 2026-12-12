@@ -6,7 +6,7 @@ require (
 	github.com/benpate/derp v0.51.0
 	github.com/benpate/re v0.8.0
 	github.com/benpate/remote v0.33.0
-	github.com/benpate/rosetta v0.57.0
+	github.com/benpate/rosetta v0.58.0
 	github.com/benpate/turbine v0.16.0
 	github.com/benpate/uri v0.11.0
 	github.com/gowebpki/jcs v1.0.2
@@ -17,6 +17,8 @@ require (
 )
 
 require (
+	github.com/PuerkitoBio/goquery v1.14.0 // indirect
+	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/benpate/exp v0.12.0 // indirect
 	github.com/benpate/redact v0.2.0 // indirect
