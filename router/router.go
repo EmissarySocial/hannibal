@@ -38,6 +38,17 @@ func New[T any]() Router[T] {
 // So, you should add all routes before starting the server, for
 // instance, in your app's `init` functions.
 func (router *Router[T]) Add(activityType string, objectType string, routeHandler RouteHandler[T]) {
+
+	// RULE: A nil Router has nowhere to keep the route
+	if router == nil {
+		return
+	}
+
+	// A Router declared without New makes its route table on the first Add
+	if router.routes == nil {
+		router.routes = make(map[string]RouteHandler[T])
+	}
+
 	router.routes[activityType+"/"+objectType] = routeHandler
 }
 
@@ -65,6 +76,13 @@ func (router *Router[T]) ReceiveAndHandle(context T, request *http.Request, clie
 
 // Handle takes an ActivityPub activity and routes it to the appropriate handler
 func (router *Router[T]) Handle(context T, activity streams.Document) error {
+
+	const location = "hannibal.router.Handle"
+
+	// RULE: A nil Router has no routes to match
+	if router == nil {
+		return derp.Internal(location, "Router must not be nil")
+	}
 
 	activityType := activity.Type()
 
@@ -104,25 +122,38 @@ func (router *Router[T]) Handle(context T, activity streams.Document) error {
 
 		if routeHandler, ok := router.routes[activityType+"/"+objectType]; ok {
 			log.Trace().Str("type", activityType+"/"+objectType).Msg("Hannibal Router: route matched.")
-			return routeHandler(context, activity)
+			return runRoute(routeHandler, context, activity)
 		}
 
 		if routeHandler, ok := router.routes[vocab.Any+"/"+objectType]; ok {
 			log.Trace().Str("type", "*/"+objectType).Msg("Hannibal Router: route matched.")
-			return routeHandler(context, activity)
+			return runRoute(routeHandler, context, activity)
 		}
 	}
 
 	if routeHandler, ok := router.routes[activityType+"/"+vocab.Any]; ok {
 		log.Trace().Str("type", activityType+"/*").Msg("Hannibal Router: route matched.")
-		return routeHandler(context, activity)
+		return runRoute(routeHandler, context, activity)
 	}
 
 	if routeHandler, ok := router.routes[vocab.Any+"/"+vocab.Any]; ok {
 		log.Trace().Str("type", "*/*").Msg("Hannibal Router: route matched.")
-		return routeHandler(context, activity)
+		return runRoute(routeHandler, context, activity)
 	}
 
 	log.Trace().Str("activity", activity.Type()).Str("object", activityObject.Type()).Msg("No match found for activity")
 	return nil
+}
+
+// runRoute calls the handler of the route that matched an activity
+func runRoute[T any](routeHandler RouteHandler[T], context T, activity streams.Document) error {
+
+	const location = "hannibal.router.runRoute"
+
+	// RULE: A route added with a nil handler cannot handle the activity that matched it
+	if routeHandler == nil {
+		return derp.Internal(location, "Route handler must not be nil", activity.ID())
+	}
+
+	return routeHandler(context, activity)
 }

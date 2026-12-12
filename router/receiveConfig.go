@@ -33,6 +33,12 @@ func NewReceiveConfig(options ...Option) ReceiveConfig {
 	}
 
 	for _, option := range options {
+
+		// RULE: A nil option does nothing
+		if option == nil {
+			continue
+		}
+
 		option(&result)
 	}
 

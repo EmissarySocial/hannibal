@@ -4,7 +4,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
+	"github.com/benpate/hannibal/validator"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,6 +141,53 @@ func TestRouter_Handle_ImplicitCreate(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "implicit-create", context.hit, "a bare object must be routed as an implicit Create")
+}
+
+// TestRouter_ZeroValue confirms that a Router declared without New accepts routes and handles them
+func TestRouter_ZeroValue(t *testing.T) {
+
+	var router Router[*capture]
+	router.Add(vocab.ActivityTypeCreate, vocab.ObjectTypeNote, handler("create-note"))
+
+	context := &capture{}
+	require.NoError(t, router.Handle(context, activityDoc(vocab.ActivityTypeCreate, vocab.ObjectTypeNote)))
+	assert.Equal(t, "create-note", context.hit)
+}
+
+// TestRouter_NilRouter confirms that a nil *Router adds nothing and refuses to handle
+func TestRouter_NilRouter(t *testing.T) {
+
+	var router *Router[*capture]
+	router.Add(vocab.ActivityTypeCreate, vocab.ObjectTypeNote, handler("create-note"))
+
+	err := router.Handle(&capture{}, activityDoc(vocab.ActivityTypeCreate, vocab.ObjectTypeNote))
+	require.True(t, derp.IsInternal(err), "Handle")
+
+	err = router.ReceiveAndHandle(&capture{}, newActivityRequest(followActivityJSON), streams.NewDefaultClient(), WithValidators(stubValidator{validator.ResultValid}))
+	require.True(t, derp.IsInternal(err), "ReceiveAndHandle")
+}
+
+// TestRouter_NilHandler confirms that a route registered with a nil handler is a 500 when it
+// matches, in each of the four places that a route can match
+func TestRouter_NilHandler(t *testing.T) {
+
+	routes := map[string][2]string{
+		"exact":             {vocab.ActivityTypeCreate, vocab.ObjectTypeNote},
+		"any activity":      {vocab.Any, vocab.ObjectTypeNote},
+		"any object":        {vocab.ActivityTypeCreate, vocab.Any},
+		"any activity type": {vocab.Any, vocab.Any},
+	}
+
+	for name, route := range routes {
+		t.Run(name, func(t *testing.T) {
+
+			router := New[*capture]()
+			router.Add(route[0], route[1], nil)
+
+			err := router.Handle(&capture{}, activityDoc(vocab.ActivityTypeCreate, vocab.ObjectTypeNote))
+			require.True(t, derp.IsInternal(err))
+		})
+	}
 }
 
 // handler returns a RouteHandler that records the given label into the capture

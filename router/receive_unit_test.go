@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal/sigs"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/validator"
 	"github.com/benpate/hannibal/vocab"
@@ -252,6 +253,96 @@ func TestReceiveAndHandle_ValidationError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Equal(t, "", context.hit, "no handler should run when validation fails")
+}
+
+/******************************************
+ * Missing options and validators
+ ******************************************/
+
+// TestReceive_NilOption confirms that a nil Option is skipped by every receiving function
+func TestReceive_NilOption(t *testing.T) {
+
+	client := streams.NewDefaultClient()
+	valid := WithValidators(stubValidator{validator.ResultValid})
+
+	activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, nil, valid, nil)
+	require.NoError(t, err)
+	require.Equal(t, vocab.ActivityTypeFollow, activity.Type())
+
+	// An unsigned request is refused, which shows the options around the nil one applied
+	_, _, err = ReceiveSigned(newActivityRequest(followActivityJSON), client, nil, WithPublicKeyFinder(signatureNotNeeded), nil)
+	require.True(t, derp.IsUnauthorized(err))
+
+	router := New[*capture]()
+	router.Add(vocab.ActivityTypeFollow, vocab.Any, handler("follow"))
+
+	context := &capture{}
+	require.NoError(t, router.ReceiveAndHandle(context, newActivityRequest(followActivityJSON), client, nil, valid, nil))
+	require.Equal(t, "follow", context.hit)
+}
+
+// TestReceive_NilValidator confirms that a validator chain holding a nil validator, as a nil
+// interface or a typed nil pointer, refuses every request with a 500 instead of skipping it
+func TestReceive_NilValidator(t *testing.T) {
+
+	valid := stubValidator{validator.ResultValid}
+
+	chains := map[string][]Validator{
+		"nil interface":        {nil},
+		"nil before valid":     {nil, valid},
+		"nil after valid":      {valid, nil},
+		"nil *MatchActor":      {(*validator.MatchActor)(nil)},
+		"nil *DeletedObject":   {(*validator.DeletedObject)(nil)},
+		"nil *None":            {(*validator.None)(nil)},
+		"nil *stubValidator":   {(*stubValidator)(nil)},
+		"nil before signature": {(*validator.None)(nil), validator.NewHTTPSig(signatureNotNeeded)},
+		"nil after signature":  {validator.NewHTTPSig(signatureNotNeeded), (*validator.None)(nil)},
+	}
+
+	for name, chain := range chains {
+		t.Run(name, func(t *testing.T) {
+
+			client := streams.NewDefaultClient()
+
+			activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(chain...))
+			require.True(t, derp.IsInternal(err), "ReceiveRequest")
+			require.True(t, activity.IsNil())
+
+			activity, _, err = ReceiveSigned(newActivityRequest(followActivityJSON), client, WithValidators(chain...), WithPublicKeyFinder(signatureNotNeeded))
+			require.True(t, derp.IsInternal(err), "ReceiveSigned")
+			require.True(t, activity.IsNil())
+
+			router := New[*capture]()
+			router.Add(vocab.Any, vocab.Any, handler("any"))
+
+			context := &capture{}
+			err = router.ReceiveAndHandle(context, newActivityRequest(followActivityJSON), client, WithValidators(chain...))
+			require.True(t, derp.IsInternal(err), "ReceiveAndHandle")
+			require.Empty(t, context.hit)
+		})
+	}
+}
+
+// TestValidationChain_NilValidator confirms that the chain walkers refuse a nil validator
+// instead of calling it
+func TestValidationChain_NilValidator(t *testing.T) {
+
+	request := newActivityRequest(followActivityJSON)
+	document := streams.NewDocument(map[string]any{})
+
+	require.False(t, validateRequest(request, &document, []Validator{nil}))
+	require.False(t, validateRequest(request, &document, []Validator{(*validator.MatchActor)(nil)}))
+
+	_, isSigned := verifySignature(request, &document, []Validator{nil, validator.NewHTTPSig(signatureNotNeeded)})
+	require.False(t, isSigned)
+
+	_, isSigned = verifySignature(request, &document, []Validator{(*validator.None)(nil), validator.NewHTTPSig(signatureNotNeeded)})
+	require.False(t, isSigned)
+}
+
+// signatureNotNeeded is a key finder for tests whose requests are refused before any key is read
+func signatureNotNeeded(string) (sigs.PublicKey, error) {
+	return sigs.PublicKey{}, derp.Internal("router.signatureNotNeeded", "No key is expected to be needed")
 }
 
 /******************************************

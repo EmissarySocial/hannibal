@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httputil"
+	"reflect"
+	"slices"
 
 	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/sigs"
@@ -22,6 +24,11 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 	const location = "hannibal.router.ReceiveRequest"
 
 	config := NewReceiveConfig(options...)
+
+	// RULE: A nil validator is a broken chain, so the request is refused rather than skipping it
+	if hasNilValidator(config.Validators) {
+		return streams.NilDocument(), derp.Internal(location, "Validator chain must not contain a nil validator")
+	}
 
 	activity, err = readActivity(request, client, config)
 
@@ -47,6 +54,11 @@ func ReceiveSigned(request *http.Request, client streams.Client, options ...Opti
 
 	config := NewReceiveConfig(options...)
 
+	// RULE: A nil validator is a broken chain, so the request is refused rather than skipping it
+	if hasNilValidator(config.Validators) {
+		return streams.NilDocument(), sigs.Signature{}, derp.Internal(location, "Validator chain must not contain a nil validator")
+	}
+
 	activity, err := readActivity(request, client, config)
 
 	if err != nil {
@@ -70,6 +82,11 @@ func ReceiveSigned(request *http.Request, client streams.Client, options ...Opti
 
 	// Signed, sealed, delivered
 	return activity, signature, nil
+}
+
+// hasNilValidator returns TRUE if any validator in the chain is nil
+func hasNilValidator(validators []Validator) bool {
+	return slices.ContainsFunc(validators, isNilValidator)
 }
 
 // readActivity reads the request body, within the configured limit, and parses it as an activity
@@ -130,6 +147,11 @@ func validateRequest(request *http.Request, document *streams.Document, validato
 	// Run each validator
 	for _, v := range validators {
 
+		// RULE: A nil validator cannot be asked, so the chain fails closed
+		if isNilValidator(v) {
+			return false
+		}
+
 		switch v.Validate(request, document) {
 
 		case validator.ResultInvalid:
@@ -173,6 +195,11 @@ func verifySignature(request *http.Request, activity *streams.Document, validato
 			return signature, result == validator.ResultValid
 		}
 
+		// RULE: A nil validator cannot be asked, so the chain fails closed
+		if isNilValidator(item) {
+			return sigs.Signature{}, false
+		}
+
 		// RULE: A validator ahead of it may refuse the request, but cannot stand in for a
 		// signature, so its ResultValid is not an answer here
 		if item.Validate(request, activity) == validator.ResultInvalid {
@@ -182,4 +209,20 @@ func verifySignature(request *http.Request, activity *streams.Document, validato
 
 	// A chain with no HTTPSig validator can verify no signature
 	return sigs.Signature{}, false
+}
+
+// isNilValidator returns TRUE if a validator is a nil interface, or an interface that holds
+// a nil pointer or a nil func
+func isNilValidator(item Validator) bool {
+
+	if item == nil {
+		return true
+	}
+
+	switch value := reflect.ValueOf(item); value.Kind() {
+	case reflect.Pointer, reflect.Func:
+		return value.IsNil()
+	}
+
+	return false
 }

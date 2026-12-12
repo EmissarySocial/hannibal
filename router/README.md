@@ -46,7 +46,7 @@ myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 
 ## Matching
 
-`Add(activityType, objectType, handler)` registers a handler for a specific activity type and object type. `Handle` looks for the most specific match first, falling back to wildcards (`vocab.Any`) for the object type, the activity type, or both — so a single `(vocab.Any, vocab.Any)` handler acts as a catch-all.
+`Add(activityType, objectType, handler)` registers a handler for a specific activity type and object type. `Handle` looks for the most specific match first, falling back to wildcards (`vocab.Any`) for the object type, the activity type, or both — so a single `(vocab.Any, vocab.Any)` handler acts as a catch-all. A `Router` declared without `New` works, and a route added with a nil handler returns a 500 error when an activity matches it.
 
 ## Receiving Requests
 
@@ -55,6 +55,8 @@ myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 - `WithValidators(...)` — replace the validator chain (defaults to HTTP Signature verification). See [validator](../validator/) for the available checks. An `HTTPSig` validator may be passed as a value or as a pointer, and the one you pass is never changed.
 - `WithPublicKeyFinder(...)` — supply the key finder used to verify signatures.
 - `WithMaxBodySize(bytes)` — cap the request body size.
+
+A nil option is skipped. A nil validator in the chain, including a typed nil pointer such as `(*validator.MatchActor)(nil)`, refuses every request with a 500, because a chain that skipped it would be weaker than the one its author wrote. A nil `*validator.HTTPSig` is the exception: it reads as the default `HTTPSig` validator.
 
 The activity must be a JSON object. A body that is a string, a list, or any other JSON value answers a 400, and so does a body that is not JSON. A body over the size limit answers a 413, and an activity that no validator accepts answers a 401.
 

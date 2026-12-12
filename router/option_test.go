@@ -45,6 +45,16 @@ func TestWithValidators(t *testing.T) {
 	assert.Equal(t, custom, config.Validators[0])
 }
 
+// TestNewReceiveConfig_NilOption confirms that a nil Option is skipped, and the options around it apply
+func TestNewReceiveConfig_NilOption(t *testing.T) {
+
+	custom := stubValidator{validator.ResultValid}
+	config := NewReceiveConfig(nil, WithValidators(custom), nil, WithMaxBodySize(10))
+
+	require.Equal(t, []Validator{custom}, config.Validators)
+	require.Equal(t, int64(10), config.MaxBodySize)
+}
+
 // TestWithPublicKeyFinder confirms the option swaps the default HTTPSig validator
 // for one bound to the provided key finder, leaving the rest of the chain intact.
 func TestWithPublicKeyFinder(t *testing.T) {
