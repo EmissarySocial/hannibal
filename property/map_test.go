@@ -465,10 +465,9 @@ func BenchmarkMap_Clone(b *testing.B) {
 
 	require.NoError(b, err)
 
-	original := Map(document)
 	b.ReportAllocs()
 
-	for b.Loop() {
+	for original := Map(document); b.Loop(); {
 		benchmarkSink, err = original.Clone()
 	}
 

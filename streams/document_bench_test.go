@@ -86,12 +86,10 @@ func benchmarkTags(names ...string) []any {
 // BenchmarkSummaryWithTagLinks measures an ordinary summary that names three of its five tags.
 func BenchmarkSummaryWithTagLinks(b *testing.B) {
 
-	document := NewDocument(mapof.Any{
+	for document := NewDocument(mapof.Any{
 		vocab.PropertySummary: "Spoilers for #golang and #rust, with a little #activitypub at the end. Nothing else to see here.",
 		vocab.PropertyTag:     benchmarkTags("#golang", "#rust", "#activitypub", "#fediverse", "#benchmarks"),
-	})
-
-	for b.Loop() {
+	}); b.Loop(); {
 		benchmarkSink = document.SummaryWithTagLinks()
 	}
 }
@@ -106,12 +104,10 @@ func BenchmarkSummaryWithTagLinks_Hostile(b *testing.B) {
 		names[index] = strings.Repeat("a ", 120) + "b" + strconv.Itoa(index)
 	}
 
-	document := NewDocument(mapof.Any{
+	for document := NewDocument(mapof.Any{
 		vocab.PropertySummary: strings.Repeat("a ", 4000),
 		vocab.PropertyTag:     benchmarkTags(names...),
-	})
-
-	for b.Loop() {
+	}); b.Loop(); {
 		benchmarkSink = document.SummaryWithTagLinks()
 	}
 }
