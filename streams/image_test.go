@@ -5,6 +5,7 @@ import (
 
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestImage_FromMap exercises every accessor against a fully-populated map value.
@@ -82,4 +83,77 @@ func TestImage_Nil(t *testing.T) {
 	assert.Equal(t, "", empty.URL())
 	assert.Equal(t, "", empty.Summary())
 	assert.Equal(t, 0, empty.Width())
+}
+
+// BenchmarkImage_Accessors reads every accessor of an Image written as a list of one object.
+func BenchmarkImage_Accessors(b *testing.B) {
+
+	value := []any{map[string]any{
+		vocab.PropertyHref:      "https://example.com/pic.png",
+		vocab.PropertySummary:   "A picture",
+		vocab.PropertyMediaType: "image/png",
+		vocab.PropertyWidth:     640,
+		vocab.PropertyHeight:    480,
+	}}
+
+	for image := NewImage(value); b.Loop(); {
+		benchmarkSink = image.Href()
+		benchmarkSink = image.Summary()
+		benchmarkSink = image.MediaType()
+		benchmarkImageSink = image.Width() + image.Height()
+	}
+}
+
+// benchmarkImageSink keeps the Image dimensions alive, so the compiler cannot remove the work.
+var benchmarkImageSink int
+
+// BenchmarkDocument_GetFromList reads a property of a Document whose value is a list of one object.
+func BenchmarkDocument_GetFromList(b *testing.B) {
+	for document := NewDocument([]any{benchmarkCreateNote()}); b.Loop(); {
+		benchmarkSink = document.Get(vocab.PropertyType).String()
+	}
+}
+
+// TestImage_SelfContainingList confirms that an Image whose list holds itself reads as empty
+func TestImage_SelfContainingList(t *testing.T) {
+
+	list := make([]any, 1)
+	list[0] = list
+	image := NewImage(list)
+
+	require.Equal(t, "", image.Href())
+	require.Equal(t, "", image.Summary())
+	require.Equal(t, "", image.MediaType())
+	require.Equal(t, 0, image.Height())
+	require.Equal(t, 0, image.Width())
+}
+
+// TestNewImage_RogueValue confirms that a property.Value whose Raw returns itself makes an empty Image
+func TestNewImage_RogueValue(t *testing.T) {
+	require.Equal(t, "", NewImage(rogueValue{}).Href())
+	require.Equal(t, "", NewImage(NewDocument(rogueValue{})).Href())
+}
+
+// TestImage_DeeplyNestedList confirms that an Image nested many lists deep still reads
+func TestImage_DeeplyNestedList(t *testing.T) {
+
+	var value any = map[string]any{vocab.PropertyHref: "https://example.com/pic.png", vocab.PropertyWidth: 640}
+
+	for range 1000 {
+		value = []any{value}
+	}
+
+	image := NewImage(value)
+	require.Equal(t, "https://example.com/pic.png", image.Href())
+	require.Equal(t, 640, image.Width())
+}
+
+// TestNewImage_TypedNilValue confirms that a nil pointer to a property.Value makes an empty
+// Image, and none of its methods is called
+func TestNewImage_TypedNilValue(t *testing.T) {
+
+	var value *pointerValue
+
+	require.NotPanics(t, func() { NewImage(value) })
+	require.True(t, NewImage(value).IsNil())
 }

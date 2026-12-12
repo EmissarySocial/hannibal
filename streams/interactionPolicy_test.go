@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/property"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
@@ -401,4 +402,94 @@ func TestInteractionPolicy_NamedTypes(t *testing.T) {
 	require.Empty(t, interactionIDs(map[int]any{1: policyTestAuthor}), "a map without string keys")
 	require.Equal(t, mapof.NewAny(), interactionMap(map[int]any{1: policyTestAuthor}), "a map without string keys")
 	require.Equal(t, mapof.NewAny(), interactionMap(policyTestList{}), "an empty named list")
+}
+
+// TestInteractionPolicy_SelfContaining confirms that a policy built from values that hold
+// themselves reads as empty, instead of overflowing the stack
+func TestInteractionPolicy_SelfContaining(t *testing.T) {
+
+	t.Run("list", func(t *testing.T) {
+		list := make([]any, 1)
+		list[0] = list
+		require.True(t, NewInteractionPolicy(list).IsNil())
+	})
+
+	t.Run("approval list", func(t *testing.T) {
+		list := make([]any, 1)
+		list[0] = list
+		policy := NewInteractionPolicy(map[string]any{
+			vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: list},
+		})
+		require.Empty(t, policy.AutomaticApproval(vocab.PropertyCanReply))
+	})
+
+	t.Run("approval list that holds itself twice", func(t *testing.T) {
+		list := make([]any, 3)
+		list[0] = list
+		list[1] = list
+		list[2] = "https://example.com/users/alice"
+		policy := NewInteractionPolicy(map[string]any{
+			vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: list},
+		})
+		require.NotPanics(t, func() { policy.AutomaticApproval(vocab.PropertyCanReply) })
+	})
+
+	t.Run("id", func(t *testing.T) {
+		object := map[string]any{}
+		object[vocab.PropertyID] = object
+		policy := NewInteractionPolicy(map[string]any{
+			vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: object},
+		})
+		require.Empty(t, policy.AutomaticApproval(vocab.PropertyCanReply))
+	})
+
+	t.Run("rogue value", func(t *testing.T) {
+		require.True(t, NewInteractionPolicy(rogueValue{}).IsNil())
+		policy := NewInteractionPolicy(map[string]any{
+			vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: rogueValue{}},
+		})
+		require.Empty(t, policy.AutomaticApproval(vocab.PropertyCanReply))
+	})
+}
+
+// TestInteractionPolicy_DeeplyNested confirms that IRIs nested many lists deep are still read
+func TestInteractionPolicy_DeeplyNested(t *testing.T) {
+
+	var value any = "https://example.com/users/alice"
+
+	for range 1000 {
+		value = []any{value}
+	}
+
+	policy := NewInteractionPolicy(map[string]any{
+		vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: value},
+	})
+
+	require.Equal(t, sliceof.String{"https://example.com/users/alice"}, policy.AutomaticApproval(vocab.PropertyCanReply))
+}
+
+// TestInteractionPolicy_UnmarshalJSON_NilPointer confirms that decoding into a nil policy returns an error
+func TestInteractionPolicy_UnmarshalJSON_NilPointer(t *testing.T) {
+
+	var policy *InteractionPolicy
+
+	err := policy.UnmarshalJSON([]byte(`{}`))
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
+}
+
+// TestInteractionPolicy_TypedNilValue confirms that a nil pointer to a property.Value reads as
+// an empty policy, and none of its methods is called
+func TestInteractionPolicy_TypedNilValue(t *testing.T) {
+
+	var value *pointerValue
+
+	require.NotPanics(t, func() { NewInteractionPolicy(value) })
+	require.True(t, NewInteractionPolicy(value).IsNil())
+
+	policy := NewInteractionPolicy(map[string]any{
+		vocab.PropertyCanReply: map[string]any{vocab.PropertyAutomaticApproval: value},
+	})
+	require.NotPanics(t, func() { policy.AutomaticApproval(vocab.PropertyCanReply) })
+	require.Empty(t, policy.AutomaticApproval(vocab.PropertyCanReply))
 }

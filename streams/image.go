@@ -17,39 +17,49 @@ type Image struct {
 // NewImage creates a new Image object from a JSON-LD value (string, map[string]any, or []any)
 func NewImage(value any) Image {
 
-	// NILCHECK: allow `nil` values to become empty images
-	if value == nil {
-		return Image{}
+	// RULE: A wrapper whose Raw value wraps itself makes an empty Image, instead of looping forever
+	for range maxDepth {
+
+		// NILCHECK: allow `nil` values to become empty images
+		if value == nil {
+			return Image{}
+		}
+
+		switch typed := value.(type) {
+
+		// Unwrap a Document or a property.Value, and look again
+		case Document:
+			value = typed.getValue().Raw()
+			continue
+
+		// NewValue reads a nil pointer as Nil, so no method is ever called on one
+		case property.Value:
+			value = property.NewValue(typed).Raw()
+			continue
+
+		case Image:
+			return typed
+
+		case string:
+			return Image{value: typed}
+
+		case map[string]any:
+			return Image{value: typed}
+
+		case []any:
+			return Image{value: typed}
+
+		case mapof.Any:
+			return Image{value: map[string]any(typed)}
+
+		case sliceof.Any:
+			return Image{value: []any(typed)}
+		}
+
+		return Image{""}
 	}
 
-	switch typed := value.(type) {
-
-	case Document:
-		return NewImage(typed.getValue().Raw())
-
-	case property.Value:
-		return NewImage(typed.Raw())
-
-	case Image:
-		return typed
-
-	case string:
-		return Image{value: typed}
-
-	case map[string]any:
-		return Image{value: typed}
-
-	case []any:
-		return Image{value: typed}
-
-	case mapof.Any:
-		return Image{value: map[string]any(typed)}
-
-	case sliceof.Any:
-		return Image{value: []any(typed)}
-	}
-
-	return Image{""}
+	return Image{}
 }
 
 // URL returns the Image's URL property.
@@ -75,7 +85,7 @@ func (image Image) Href() string {
 // rawHref returns the Image's address as the document wrote it, from "href" and then "url"
 func (image Image) rawHref() string {
 
-	switch typed := image.value.(type) {
+	switch typed := image.head().value.(type) {
 
 	case string:
 		return typed
@@ -90,29 +100,39 @@ func (image Image) rawHref() string {
 
 			return url
 		}
-
-	case []any:
-		if len(typed) > 0 {
-			return NewImage(typed[0]).rawHref()
-		}
 	}
 
 	return ""
+}
+
+// head returns the Image itself, or the first item of a list, looking through nested lists
+func (image Image) head() Image {
+
+	// RULE: A list that contains itself reads as an empty Image, instead of overflowing the stack
+	for range maxDepth {
+
+		list, isList := image.value.([]any)
+
+		if !isList {
+			return image
+		}
+
+		if len(list) == 0 {
+			return Image{}
+		}
+
+		image = NewImage(list[0])
+	}
+
+	return Image{}
 }
 
 // Summary returns the Image's Summary property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-summary
 func (image Image) Summary() string {
 
-	switch typed := image.value.(type) {
-
-	case map[string]any:
-		return plainText(convert.String(typed[vocab.PropertySummary]))
-
-	case []any:
-		if len(typed) > 0 {
-			return NewImage(typed[0]).Summary()
-		}
+	if object, isObject := image.head().value.(map[string]any); isObject {
+		return plainText(convert.String(object[vocab.PropertySummary]))
 	}
 
 	return ""
@@ -122,15 +142,8 @@ func (image Image) Summary() string {
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-mediatype
 func (image Image) MediaType() string {
 
-	switch typed := image.value.(type) {
-
-	case map[string]any:
-		return plainText(convert.String(typed[vocab.PropertyMediaType]))
-
-	case []any:
-		if len(typed) > 0 {
-			return NewImage(typed[0]).MediaType()
-		}
+	if object, isObject := image.head().value.(map[string]any); isObject {
+		return plainText(convert.String(object[vocab.PropertyMediaType]))
 	}
 
 	return ""
@@ -140,15 +153,8 @@ func (image Image) MediaType() string {
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-height
 func (image Image) Height() int {
 
-	switch typed := image.value.(type) {
-
-	case map[string]any:
-		return convert.Int(typed[vocab.PropertyHeight])
-
-	case []any:
-		if len(typed) > 0 {
-			return NewImage(typed[0]).Height()
-		}
+	if object, isObject := image.head().value.(map[string]any); isObject {
+		return convert.Int(object[vocab.PropertyHeight])
 	}
 
 	return 0
@@ -158,15 +164,8 @@ func (image Image) Height() int {
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-width
 func (image Image) Width() int {
 
-	switch typed := image.value.(type) {
-
-	case map[string]any:
-		return convert.Int(typed[vocab.PropertyWidth])
-
-	case []any:
-		if len(typed) > 0 {
-			return NewImage(typed[0]).Width()
-		}
+	if object, isObject := image.head().value.(map[string]any); isObject {
+		return convert.Int(object[vocab.PropertyWidth])
 	}
 
 	return 0
