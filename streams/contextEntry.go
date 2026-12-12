@@ -26,12 +26,24 @@ func NewContextEntry(vocabulary string) ContextEntry {
 
 // WithLanguage sets the entry's language and returns the entry for chaining.
 func (entry *ContextEntry) WithLanguage(language string) *ContextEntry {
+
+	// RULE: A nil entry cannot be changed, so the caller gets a new one that belongs to no Context
+	if entry == nil {
+		entry = &ContextEntry{}
+	}
+
 	entry.Language = language
 	return entry
 }
 
 // WithExtension adds a namespace extension to the entry and returns the entry for chaining.
 func (entry *ContextEntry) WithExtension(key string, value string) *ContextEntry {
+
+	// RULE: A nil entry cannot be changed, so the caller gets a new one that belongs to no Context
+	if entry == nil {
+		entry = &ContextEntry{}
+	}
+
 	if len(entry.Extensions) == 0 {
 		entry.Extensions = make(map[string]string)
 	}
@@ -105,6 +117,11 @@ func (entry ContextEntry) HasExtensions() bool {
 func (entry *ContextEntry) UnmarshalJSON(data []byte) error {
 
 	const location = "hannibal.streams.ContextEntry.UnmarshalJSON"
+
+	// RULE: A nil entry has nowhere to put what it decodes
+	if entry == nil {
+		return derp.Internal(location, "ContextEntry must not be nil")
+	}
 
 	// The short form is the vocabulary alone
 	var vocabulary string

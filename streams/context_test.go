@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,4 +86,26 @@ func TestNew(t *testing.T) {
 		require.Equal(t, "und", head.Language)
 		require.Equal(t, head.Extensions["dog"], "https://dog.com/ns/activitystreams")
 	}
+}
+
+// TestContext_Add_NilPointer confirms that Add on a nil Context returns an entry that is not
+// part of any Context, so that a chained call is still safe
+func TestContext_Add_NilPointer(t *testing.T) {
+
+	var context *Context
+
+	entry := context.Add("https://example.com/ns")
+	require.NotNil(t, entry)
+	require.Equal(t, "https://example.com/ns", entry.Vocabulary)
+	require.Equal(t, "en", entry.WithLanguage("en").Language)
+}
+
+// TestContext_UnmarshalJSON_NilPointer confirms that decoding into a nil Context returns an error
+func TestContext_UnmarshalJSON_NilPointer(t *testing.T) {
+
+	var context *Context
+
+	err := context.UnmarshalJSON([]byte(`"https://www.w3.org/ns/activitystreams"`))
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
 }

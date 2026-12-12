@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -56,4 +57,19 @@ func TestContextEntry_RoundTrip_NoVocabulary(t *testing.T) {
 	result, err := json.Marshal(context)
 	require.NoError(t, err)
 	require.JSONEq(t, original, string(result))
+}
+
+// TestContextEntry_NilPointer confirms that the setters of a nil ContextEntry return a new entry
+// that belongs to no Context, and that decoding into one returns an error
+func TestContextEntry_NilPointer(t *testing.T) {
+
+	var entry *ContextEntry
+
+	require.Equal(t, &ContextEntry{Language: "en"}, entry.WithLanguage("en"))
+	require.Equal(t, &ContextEntry{Extensions: map[string]string{"toot": "http://joinmastodon.org/ns#"}}, entry.WithExtension("toot", "http://joinmastodon.org/ns#"))
+	require.Nil(t, entry)
+
+	err := entry.UnmarshalJSON([]byte(`"https://www.w3.org/ns/activitystreams"`))
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
 }

@@ -69,6 +69,12 @@ func (c Context) Tail() Context {
 // can be set.
 func (c *Context) Add(vocabulary string) *ContextEntry {
 	entry := NewContextEntry(vocabulary)
+
+	// RULE: A nil Context cannot hold the entry, so the caller gets one that belongs to no Context
+	if c == nil {
+		return &entry
+	}
+
 	*c = append(*c, entry)
 	return &((*c)[len(*c)-1])
 }
@@ -115,6 +121,11 @@ func (c Context) MarshalJSON() ([]byte, error) {
 func (c *Context) UnmarshalJSON(data []byte) error {
 
 	const location = "hannibal.streams.Context.UnmarshalJSON"
+
+	// RULE: A nil Context has nowhere to put what it decodes
+	if c == nil {
+		return derp.Internal(location, "Context must not be nil")
+	}
 
 	// If the data is empty, then this object is empty, too
 	if len(data) == 0 {
