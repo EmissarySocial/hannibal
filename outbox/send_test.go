@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
@@ -385,4 +386,35 @@ func (r *inboxRecorder) lastRaw() string {
 		return ""
 	}
 	return r.raw[len(r.raw)-1]
+}
+
+// TestSend_NilIterator verifies that a nil recipient iterator is read as empty, and that the
+// iterators after it are still read
+func TestSend_NilIterator(t *testing.T) {
+
+	recorder := newInboxRecorder(t)
+	actor := newSendingActor(t, recorder)
+
+	read := 0
+	afterNil := func(yield func(string) bool) {
+		read++
+		yield(actor.ActorID())
+	}
+
+	actor.Send(mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}, nil, afterNil)
+
+	require.Equal(t, 1, read)
+	require.Zero(t, recorder.count(), "the only recipient is the actor itself")
+}
+
+// TestSend_NilActor verifies that a nil Actor sends nothing, and that SendOne says so
+func TestSend_NilActor(t *testing.T) {
+
+	var actor *Actor
+
+	actor.Send(mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}, makeIterator("https://remote.example.com/users/bob"))
+
+	err := actor.SendOne("https://remote.example.com/users/bob", mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
+	require.Error(t, err)
+	require.True(t, derp.IsInternal(err))
 }

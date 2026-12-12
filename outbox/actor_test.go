@@ -80,3 +80,15 @@ func TestMakeIterator(t *testing.T) {
 	}
 	assert.Equal(t, []string{"x"}, first)
 }
+
+// TestActor_NilOptionAndReceiver verifies that a nil option changes nothing, and that a nil
+// Actor has no ID and takes no options
+func TestActor_NilOptionAndReceiver(t *testing.T) {
+
+	actor := NewActor("https://example.com/users/alice", nil, nil, WithPublicKey("https://example.com/users/alice#key"), nil)
+	require.Equal(t, "https://example.com/users/alice#key", actor.publicKeyID)
+
+	var missing *Actor
+	missing.With(WithAllowPrivateIPs(true))
+	require.Equal(t, "", missing.ActorID())
+}

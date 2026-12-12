@@ -45,13 +45,31 @@ func NewActor(actorID string, privateKey crypto.PrivateKey, options ...ActorOpti
 
 // With applies one or more options to an Actor
 func (actor *Actor) With(options ...ActorOption) {
+
+	// RULE: A nil Actor has nothing to change
+	if actor == nil {
+		return
+	}
+
 	for _, option := range options {
+
+		// RULE: A nil option changes nothing
+		if option == nil {
+			continue
+		}
+
 		option(actor)
 	}
 }
 
-// ActorID returns the URL that identifies this Actor.
+// ActorID returns the URL that identifies this Actor, or an empty string for a nil Actor.
 func (actor *Actor) ActorID() string {
+
+	// RULE: A nil Actor has no ID
+	if actor == nil {
+		return ""
+	}
+
 	return actor.actorID
 }
 

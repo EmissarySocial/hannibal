@@ -26,6 +26,12 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 	const location = "hannibal.outbox.Actor.Send"
 
+	// RULE: A nil Actor has no key to sign with, so it sends nothing
+	if actor == nil {
+		derp.Report(derp.Internal(location, "Actor cannot be nil. Nothing was sent."))
+		return
+	}
+
 	// RULE: No recipient may see who was blind-copied, so one stripped copy is sent to everyone
 	stripped, err := hannibal.StripBlindRecipients(message)
 
@@ -39,6 +45,11 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 	// Send the message to each recipient
 	for _, iterator := range recipients {
+
+		// RULE: A nil iterator names no one
+		if iterator == nil {
+			continue
+		}
 
 		for recipientID := range iterator {
 
@@ -72,6 +83,11 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 // SendOne sends a single message to a single recipient
 func (actor *Actor) SendOne(recipientID string, message mapof.Any) error {
+
+	// RULE: A nil Actor has no key to sign with
+	if actor == nil {
+		return derp.Internal("hannibal.outbox.actor.SendOne", "Actor cannot be nil", recipientID)
+	}
 
 	// RULE: No recipient may see who was blind-copied, at any level of the message
 	stripped, err := hannibal.StripBlindRecipients(message)
