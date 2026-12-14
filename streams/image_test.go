@@ -157,3 +157,28 @@ func TestNewImage_TypedNilValue(t *testing.T) {
 	require.NotPanics(t, func() { NewImage(value) })
 	require.True(t, NewImage(value).IsNil())
 }
+
+// TestImage_AltText confirms that AltText reads the Name first, then the Summary, as plain text
+func TestImage_AltText(t *testing.T) {
+
+	tests := []struct {
+		name     string
+		value    any
+		expected string
+	}{
+		{"name only, as Mastodon sends it", map[string]any{vocab.PropertyName: "A cat on a chair"}, "A cat on a chair"},
+		{"summary only", map[string]any{vocab.PropertySummary: "A dog"}, "A dog"},
+		{"name outranks summary", map[string]any{vocab.PropertyName: "Name", vocab.PropertySummary: "Summary"}, "Name"},
+		{"empty name falls back", map[string]any{vocab.PropertyName: "", vocab.PropertySummary: "Summary"}, "Summary"},
+		{"markup is removed", map[string]any{vocab.PropertyName: `<script>alert(1)</script><b>Bold</b> &amp; plain`}, "Bold & plain"},
+		{"first item of a list", []any{map[string]any{vocab.PropertyName: "First"}, map[string]any{vocab.PropertyName: "Second"}}, "First"},
+		{"bare URL has none", "https://example.com/pic.png", ""},
+		{"nil has none", nil, ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.expected, NewImage(test.value).AltText())
+		})
+	}
+}

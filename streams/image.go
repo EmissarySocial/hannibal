@@ -138,6 +138,23 @@ func (image Image) Summary() string {
 	return ""
 }
 
+// AltText returns the Image's description as plain text, for readers who cannot see it:
+// its Name, which Mastodon and Emissary send, or else its Summary.
+func (image Image) AltText() string {
+
+	object, isObject := image.head().value.(map[string]any)
+
+	if !isObject {
+		return ""
+	}
+
+	if name := plainText(convert.String(object[vocab.PropertyName])); name != "" {
+		return name
+	}
+
+	return plainText(convert.String(object[vocab.PropertySummary]))
+}
+
 // MediaType returns the Image's MediaType property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-mediatype
 func (image Image) MediaType() string {

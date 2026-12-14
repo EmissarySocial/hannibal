@@ -823,3 +823,14 @@ func TestDocument_PreferredInbox_Shapes(t *testing.T) {
 		require.Equal(t, inboxURL, actor.PreferredInbox())
 	})
 }
+
+// TestDocument_AltText confirms that a Document reads its description as an Image does, and never loads a bare URL
+func TestDocument_AltText(t *testing.T) {
+
+	client := &countingClient{}
+
+	require.Equal(t, "A cat", NewDocument(map[string]any{vocab.PropertyName: "A cat"}, WithClient(client)).AltText())
+	require.Equal(t, "A dog", NewDocument(map[string]any{vocab.PropertySummary: "A dog"}, WithClient(client)).AltText())
+	require.Equal(t, "", NewDocument("https://example.com/pic.png", WithClient(client)).AltText())
+	require.Equal(t, 0, client.loads)
+}

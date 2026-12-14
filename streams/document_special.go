@@ -103,6 +103,12 @@ func (document Document) HasImage() bool {
 	return document.Image().NotNil()
 }
 
+// AltText returns this document's description as plain text, read as Image.AltText reads it.
+// It reads only the value in hand, so a document written as a bare URL is never loaded.
+func (document Document) AltText() string {
+	return NewImage(document).AltText()
+}
+
 // HasDimensions returns TRUE if this document has non-zero values for both "width" and "height"
 func (document Document) HasDimensions() bool {
 	return document.Width() > 0 && document.Height() > 0
