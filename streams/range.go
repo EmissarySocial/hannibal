@@ -92,8 +92,11 @@ func (document Document) RangeMentions() iter.Seq[string] {
 }
 
 // RangeAddressees returns an iterator over the IDs of the Document's addressees: its actor, to,
-// cc, bto and bcc, and then its mentions. It loads nothing.
+// cc, bto and bcc, and then its mentions. A bare URL is loaded once; an object in hand needs no load.
 func (document Document) RangeAddressees() iter.Seq[string] {
+
+	// Load a bare URL here, so that each property below does not load it again
+	document = document.LoadLink()
 
 	return joinIterators(
 		document.Get(vocab.PropertyActor).RangeIDs(),

@@ -270,6 +270,64 @@ func TestDocument_RangeAddressees(t *testing.T) {
 	require.Zero(t, client.loads)
 }
 
+// TestDocument_RangeAddressees_BareURL confirms that a bare URL is loaded once, and that the
+// addressees are read from the document it loads
+func TestDocument_RangeAddressees_BareURL(t *testing.T) {
+
+	const noteURL = "https://example.com/notes/1"
+
+	loads := 0
+	client := addresseeClient{loads: &loads, value: map[string]any{
+		vocab.PropertyID:    noteURL,
+		vocab.PropertyActor: "https://example.com/users/actor",
+		vocab.PropertyTo:    "https://example.com/users/to",
+		vocab.PropertyCC:    "https://example.com/users/cc",
+		vocab.PropertyBTo:   "https://example.com/users/bto",
+		vocab.PropertyBCC:   "https://example.com/users/bcc",
+		vocab.PropertyTag:   []any{map[string]any{vocab.PropertyType: vocab.LinkTypeMention, vocab.PropertyHref: "https://example.com/users/mention"}},
+	}}
+
+	expected := []string{
+		"https://example.com/users/actor",
+		"https://example.com/users/to",
+		"https://example.com/users/cc",
+		"https://example.com/users/bto",
+		"https://example.com/users/bcc",
+		"https://example.com/users/mention",
+	}
+
+	require.Equal(t, expected, slices.Collect(NewDocument(noteURL, WithClient(client)).RangeAddressees()))
+	require.Equal(t, 1, loads)
+
+	// Without a client, a bare URL names no one
+	require.Empty(t, slices.Collect(NewDocument(noteURL).RangeAddressees()))
+}
+
+// addresseeClient answers every URL with one document, and counts the loads it is asked for
+type addresseeClient struct {
+	loads *int
+	value map[string]any
+}
+
+// SetRootClient is a NOOP for this stub
+func (client addresseeClient) SetRootClient(_ Client) {}
+
+// Load counts the request, then returns the client's document
+func (client addresseeClient) Load(_ string, _ ...any) (Document, error) {
+	*client.loads++
+	return NewDocument(client.value, WithClient(client)), nil
+}
+
+// Save is a NOOP for this stub
+func (client addresseeClient) Save(_ Document) error {
+	return nil
+}
+
+// Delete is a NOOP for this stub
+func (client addresseeClient) Delete(_ string) error {
+	return nil
+}
+
 // TestDocument_RangeIDs_ListOfURLs confirms that a list of bare URLs is read, in every way that
 // reads only references, without loading any of them
 func TestDocument_RangeIDs_ListOfURLs(t *testing.T) {

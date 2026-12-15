@@ -795,6 +795,18 @@ func TestDocument_PreferredInbox_Shapes(t *testing.T) {
 		})
 	}
 
+	t.Run("endpoints as a URL is not loaded", func(t *testing.T) {
+		client := &countingClient{}
+		actor := NewDocument(mapof.Any{
+			vocab.PropertyType:      vocab.ActorTypePerson,
+			vocab.PropertyInbox:     inboxURL,
+			vocab.PropertyEndpoints: "https://example.com/users/alice/endpoints",
+		}, WithClient(client))
+
+		require.Equal(t, inboxURL, actor.PreferredInbox())
+		require.Zero(t, client.loads)
+	})
+
 	t.Run("an address is not rewritten", func(t *testing.T) {
 
 		// String would decode the entity, and an address must compare as it was written

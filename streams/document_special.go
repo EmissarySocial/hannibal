@@ -484,8 +484,11 @@ func (document Document) Recipients() sliceof.String {
 // otherwise the actor's regular Inbox
 func (document Document) PreferredInbox() string {
 
-	if sharedInbox := document.Endpoints().SharedInbox(); sharedInbox != "" {
-		return sharedInbox
+	// RULE: Endpoints written as a URL are not loaded to find a shared inbox
+	if endpoints := document.Endpoints(); endpoints.IsMap() {
+		if sharedInbox := endpoints.SharedInbox(); sharedInbox != "" {
+			return sharedInbox
+		}
 	}
 
 	// An inbox is an address, so it is read by its id and never as text

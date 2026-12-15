@@ -10,7 +10,7 @@ additional documents from the web when necessary.
 
 ```go
 // Load a document directly from its URL
-document, err := streams.Load("https://your.activitypub.server/@documentId")
+document, err := streams.NewDefaultClient().Load("https://your.activitypub.server/@documentId")
 
 document.ID() // returns a string value
 document.Content() // returns the content property
