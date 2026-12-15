@@ -17,7 +17,7 @@ type Signature struct {
 	KeyID     string   // ID (URL) of the key used to create this signature
 	Algorithm string   // Algorithm used to create this signature (should be ignored per IEFT spec)
 	Headers   []string // List of headers that were signed
-	Signature []byte   // Base64 encoded signature
+	Signature []byte   // Signature bytes, decoded from the Base64 in the header
 	Created   int64    // Unix epoch (in seconds) when this signature was created
 	Expires   int64    // Unix epoch (in seconds) when this signature expires
 	Owner     string   // ID of the actor that owns the key, set only by a Verifier whose key finder confirmed one
@@ -31,11 +31,8 @@ func NewSignature() Signature {
 	}
 }
 
-// IsExpired returns TRUE if the current date is
-// less than its expiration date, OR if the
-// createDate + duration is less than the current date.
-// Calculations are skipped if the duration, created,
-// or expires values are zero.
+// IsExpired returns TRUE if the signature's `expires` time has passed, or if it was created more
+// than `duration` seconds ago. A `duration` of zero skips both checks.
 func (signature Signature) IsExpired(duration int) bool {
 
 	// If there is no timeout set, then the signature has not expired.

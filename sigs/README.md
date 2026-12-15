@@ -116,7 +116,7 @@ In the event that you need to customize the way you verify a Request, you can pa
 | Option | Description | Default |
 |--------|-------------|---------|
 | `VerifierFields(...)` | Sets the list of fields that MUST ALL be present in the signature. Additional fields are allowed in the signature, and will still be verified. | `(request-target) host date digest` |
-| `VerifierBodyDigests(...)` | Sets the list of algorithms to accept from remote servers when they create a "Digest" header. ALL recognized digests must be valid to pass, and AT LEAST ONE of the algorithms must be from this list. | `crypto.SHA256` |
+| `VerifierBodyDigests(...)` | Sets the list of algorithms to accept from remote servers when they create a "Digest" header. ALL recognized digests must be valid to pass, and AT LEAST ONE of the algorithms must be from this list. | `crypto.SHA256`, `crypto.SHA512` |
 | `VerifierSignatureHashes(...)` | Sets the hashing algorithms to try when validating the "Signature" header. Validation fails if checks on ALL algorithms are unsuccessful. | `crypto.SHA256`, `crypto.SHA512` |
 | `VerifierTimeout(...)` / `VerifierIgnoreTimeout()` | Tune or disable the signature freshness window. | — |
 | `VerifierIgnoreBodyDigest()` | Skip body-digest verification. | — |
@@ -151,7 +151,7 @@ if _, err := verifier.Verify(request, keyFinder); err != nil {
 
 ## Troubleshooting
 
-The `sigs` library generates fine-grained debugging information with the zerolog structured logging library. By default, it sets the logging level to `Disabled` so that no logging information is written. If you need to see deeper into `sigs`, add the following into your application code:
+The `sigs` library generates fine-grained debugging information with the zerolog structured logging library. `sigs` does not set a logging level of its own, and zerolog starts at `Trace`, so set a quieter global level in production: at `Trace`, a signature that fails to verify is reported with its signed text and key. To see deeper into `sigs`, add one of the following into your application code:
 
 ```go
 func main() {
@@ -172,8 +172,9 @@ func main() {
 * hs2019
 * rsa-sha256
 * rsa-sha512
-* hmac-sha256 (In Progress)
-* ecdsa-sha256 (In Progress)
+* ecdsa-sha256
+* ecdsa-sha512
+* hmac-sha256 and hmac-sha512 (not supported)
 
 ### Digests
 

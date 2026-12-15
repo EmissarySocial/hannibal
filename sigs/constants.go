@@ -3,11 +3,11 @@ package sigs
 // FieldRequestTarget is the "(request-target)" pseudo-header used in the signature base string.
 const FieldRequestTarget = "(request-target)"
 
-// FieldCreated is the "(created)" pseudo-header. It is not supported at this time, and will generate an error.
+// FieldCreated is the "(created)" pseudo-header: the time that the signature was made.
 // https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures#section-2.3
 const FieldCreated = "(created)"
 
-// FieldExpires is the "(expires)" pseudo-header. It is not supported at this time, and will generate an error.
+// FieldExpires is the "(expires)" pseudo-header: the time that the signature stops being valid.
 // https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures#section-2.3
 const FieldExpires = "(expires)"
 
@@ -24,7 +24,7 @@ const FieldHost = "host"
 
 // Algorithm_HS2019 is the "hs2019" signature algorithm: the only non-deprecated algorithm.
 // Unlike the others, its hash and digest functions are not implied by the algorithm name but
-// chosen based on the key used (RSA, HMAC, and ECDSA keys are all supported).
+// chosen based on the key used (RSA and ECDSA keys are supported; HMAC keys are not).
 const Algorithm_HS2019 = "hs2019"
 
 // Algorithm_RSA_SHA256 is the deprecated "rsa-sha256" signature algorithm.
