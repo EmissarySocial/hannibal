@@ -237,7 +237,7 @@ func withOwner(signature Signature, publicKey PublicKey) Signature {
 
 	// RULE: Only an owner on the key's own origin, because that server is the only one that
 	// can speak for both
-	if !uri.IsSameOrigin(publicKey.Owner, signature.KeyID) {
+	if uri.NotSameOrigin(publicKey.Owner, signature.KeyID) {
 		return signature
 	}
 
