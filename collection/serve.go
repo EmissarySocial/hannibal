@@ -121,9 +121,12 @@ func serveOrderedCollection(writer http.ResponseWriter, request *http.Request, c
 			return derp.Wrap(err, location, "Unable to retrieve outbox activities")
 		}
 
-		result[vocab.PropertyOrderedItems] = orderedItems
-		return serveJSON(writer, request, result)
-
+		// RULE: A full page means the iterator may have more items than the count said. Served
+		// inline, the rest could not be reached, so a full page is served through `first`.
+		if len(orderedItems) < maxItemsPerPage {
+			result[vocab.PropertyOrderedItems] = orderedItems
+			return serveJSON(writer, request, result)
+		}
 	}
 
 	// Otherwise, break the collection into pages. Return the FIRST page URL

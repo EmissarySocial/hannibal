@@ -77,6 +77,37 @@ func TestServe_MultiPage(t *testing.T) {
 	assert.NotContains(t, body, vocab.PropertyOrderedItems)
 }
 
+// TestServe_CountBelowTheItems confirms that a count under one page does not hide the items
+// past the first page: a full page is served through a `first` link, so every item can be read.
+func TestServe_CountBelowTheItems(t *testing.T) {
+
+	activities := makeActivities(100, false)
+	ctx, recorder := newContext("https://example.com/outbox")
+
+	// The counter is stale: it reports one page, and the iterator has more
+	err := Serve(recorder, ctx, "https://example.com/outbox", counter(maxItemsPerPage-1), iterator(activities))
+	require.NoError(t, err)
+
+	body := decodeBody(t, recorder)
+	assert.Equal(t, "https://example.com/outbox?after=FIRST", body[vocab.PropertyFirst])
+	assert.NotContains(t, body, vocab.PropertyOrderedItems)
+}
+
+// TestServe_CountBelowTheItems_OnePage confirms that a count one short of a page is still
+// served inline when the iterator has no more than the count says
+func TestServe_CountBelowTheItems_OnePage(t *testing.T) {
+
+	activities := makeActivities(maxItemsPerPage-1, false)
+	ctx, recorder := newContext("https://example.com/outbox")
+
+	err := Serve(recorder, ctx, "https://example.com/outbox", counter(maxItemsPerPage-1), iterator(activities))
+	require.NoError(t, err)
+
+	body := decodeBody(t, recorder)
+	assert.Len(t, body[vocab.PropertyOrderedItems], maxItemsPerPage-1)
+	assert.NotContains(t, body, vocab.PropertyFirst)
+}
+
 // TestServe_CountError confirms a failure in the count function is surfaced.
 func TestServe_CountError(t *testing.T) {
 
