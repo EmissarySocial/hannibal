@@ -2,6 +2,7 @@ package sigs
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"net/http"
@@ -140,6 +141,25 @@ func TestVerify_BodyWithoutDigest(t *testing.T) {
 
 	require.Error(t, VerifyDigest(forged))
 	require.NoError(t, VerifyDigest(httptest.NewRequest(http.MethodGet, "https://example.com/inbox", nil)))
+}
+
+// TestVerify_BodyWithUnsignedDigest verifies that a signature made over a request with no body
+// cannot carry a body whose Digest header the signature does not cover
+func TestVerify_BodyWithUnsignedDigest(t *testing.T) {
+
+	privateKey, keyFinder := defectKey(t)
+
+	signed := httptest.NewRequest(http.MethodGet, "https://example.com/inbox", nil)
+	require.NoError(t, Sign(signed, "https://example.com/@alice#main-key", privateKey, SignerFields(FieldRequestTarget, FieldHost, FieldDate)))
+
+	// The forger attaches a body, and a Digest header that matches it
+	forged := httptest.NewRequest(http.MethodGet, "https://example.com/inbox", strings.NewReader(`{"type":"Delete"}`))
+	forged.Header = signed.Header.Clone()
+	require.NoError(t, ApplyDigest(forged, "SHA-256", mustDigestFunc(t)))
+	require.NoError(t, VerifyDigest(forged, crypto.SHA256), "the digest itself matches the body")
+
+	_, err := Verify(forged, keyFinder)
+	require.True(t, derp.IsForbidden(err), "an unsigned Digest must be refused")
 }
 
 // TestVerify_LargeBody verifies that a body over the default limit verifies when the caller

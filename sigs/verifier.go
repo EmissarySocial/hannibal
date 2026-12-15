@@ -56,8 +56,9 @@ func Verify(request *http.Request, keyFinder PublicKeyFinder, options ...Verifie
 
 	verifier := NewVerifier()
 
-	// If this is a GET request, then the default should not require the body digest.
-	if request.Method == "GET" {
+	// RULE: A GET without a Digest header has no body to sign. A GET that has one must sign it,
+	// or a signature made for an empty request could be sent with any body.
+	if (request.Method == http.MethodGet) && (request.Header.Get(FieldDigest) == "") {
 		verifier.Fields = []string{FieldRequestTarget, FieldHost, FieldDate}
 	}
 
