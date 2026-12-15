@@ -211,6 +211,44 @@ func TestCarpool_ErrorReachesEveryRider(t *testing.T) {
 	})
 }
 
+// TestCarpool_PanicIsAnError confirms that a panic in the inner client reaches every caller
+// sharing the Load as an error, and is not raised again in any of them.
+func TestCarpool_PanicIsAnError(t *testing.T) {
+
+	synctest.Test(t, func(t *testing.T) {
+
+		inner := newGateClient()
+		inner.panics = true
+		carpool := NewCarpool()
+
+		errs := make([]error, 5)
+		panics := atomic.Int64{}
+		var done sync.WaitGroup
+
+		for index := range errs {
+			done.Go(func() {
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						panics.Add(1)
+					}
+				}()
+				_, errs[index] = carpool.Client(inner, testSigner).Load("https://example.com/actor")
+			})
+		}
+
+		synctest.Wait()
+		close(inner.gate)
+		done.Wait()
+
+		require.Zero(t, panics.Load())
+		require.Equal(t, int64(1), inner.loads.Load())
+
+		for _, err := range errs {
+			require.True(t, derp.IsInternal(err))
+		}
+	})
+}
+
 // TestCarpool_SoloCallerKeepsItsDocument confirms that a caller with no riders receives the inner
 // client's document unchanged, bound to whatever client the inner stack gave it.
 func TestCarpool_SoloCallerKeepsItsDocument(t *testing.T) {
@@ -344,6 +382,7 @@ const testSigner = "Application:test"
 type gateClient struct {
 	gate    chan struct{}
 	err     error
+	panics  bool
 	loads   atomic.Int64
 	mutex   sync.Mutex
 	options []any
@@ -364,6 +403,10 @@ func (client *gateClient) Load(url string, options ...any) (streams.Document, er
 	client.mutex.Unlock()
 
 	<-client.gate
+
+	if client.panics {
+		panic("the inner client failed")
+	}
 
 	if client.err != nil {
 		return streams.NilDocument(), client.err

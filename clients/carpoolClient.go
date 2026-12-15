@@ -20,8 +20,7 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 
 	const location = "hannibal.clients.CarpoolClient.Load"
 
-	// RULE: A missing client is refused here, before any rider can join this Load,
-	// because a panic inside the Carpool would be raised again in every rider
+	// RULE: A missing client is refused here, before any rider can join this Load
 	if client == nil {
 		return streams.NilDocument(), derp.Internal(location, "CarpoolClient must not be nil", url)
 	}
@@ -46,7 +45,17 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 	key := client.signer + "\x00" + url
 
 	// Load the document, or wait for the caller that is already loading it
-	result, err, shared := client.carpool.group.Do(key, func() (any, error) {
+	result, err, shared := client.carpool.group.Do(key, func() (loaded any, loadErr error) {
+
+		// RULE: A panic in the inner client is an error, because singleflight would raise
+		// it again in every rider
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				loaded = streams.NilDocument()
+				loadErr = derp.Internal(location, "Recovered from a panic in the inner client", url)
+			}
+		}()
+
 		return client.innerClient.Load(url)
 	})
 
