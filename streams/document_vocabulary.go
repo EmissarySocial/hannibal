@@ -85,11 +85,11 @@ func (document Document) CC() Document {
 	return document.Get(vocab.PropertyCC)
 }
 
-// Context returns the document's Context property.
+// Context returns the ID of the document's Context property, unsanitized, as ID returns it.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-context
 // IMPORTANT: THIS IS NOT THE @context PROPERTY REQUIRED FOR EVERY JSON-LD DOCUMENT
 func (document Document) Context() string {
-	return document.Get(vocab.PropertyContext).String()
+	return document.Get(vocab.PropertyContext).ID()
 }
 
 // Current returns the document's Current property.
@@ -484,7 +484,7 @@ func (document Document) Content() string {
 // Name returns the document's Name property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-name
 func (document Document) Name() string {
-	// Language maps are not yet resolved here; the raw string value is returned.
+	// Language maps are not yet resolved here; the value is sanitized as String returns it.
 	return document.Get(vocab.PropertyName).String()
 }
 

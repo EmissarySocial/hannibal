@@ -292,3 +292,29 @@ func TestCollections_UnmarshalMap_Type(t *testing.T) {
 		})
 	}
 }
+
+// TestDocument_Context confirms that a context is read as an address: by its id when it is an
+// object, and as it was written, without decoding an entity
+func TestDocument_Context(t *testing.T) {
+
+	const contextURL = "https://example.com/contexts/1"
+
+	test := func(name string, value any, expected string) {
+		t.Run(name, func(t *testing.T) {
+			client := &countingClient{}
+			document := NewDocument(map[string]any{vocab.PropertyContext: value}, WithClient(client))
+
+			require.Equal(t, expected, document.Context())
+			require.Zero(t, client.loads)
+		})
+	}
+
+	test("a URL", contextURL, contextURL)
+	test("a list of one URL", []any{contextURL}, contextURL)
+	test("an object", map[string]any{vocab.PropertyID: contextURL, vocab.PropertyType: "Collection"}, contextURL)
+	test("an object's @id", map[string]any{"@id": contextURL}, contextURL)
+	test("an entity is not decoded", "https://example.com/contexts?a=1&amp;b=2", "https://example.com/contexts?a=1&amp;b=2")
+	test("markup is not removed", "<b>tag:example.com,2026:1</b>", "<b>tag:example.com,2026:1</b>")
+	test("an object with no id", map[string]any{vocab.PropertyType: "Collection"}, "")
+	test("missing", nil, "")
+}
