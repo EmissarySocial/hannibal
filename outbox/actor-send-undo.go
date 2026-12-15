@@ -47,9 +47,10 @@ func (actor *Actor) undoRecipients(activity streams.Document) []iter.Seq[string]
 	case vocab.ActivityTypeFollow:
 		return []iter.Seq[string]{activity.Get(vocab.PropertyObject).RangeIDs()}
 
-	// SendLike, SendDislike and SendAnnounce send to the followers and the object's addressees
+	// SendLike, SendDislike and SendAnnounce send to the followers, and the object's addressees and authors
 	case vocab.ActivityTypeLike, vocab.ActivityTypeDislike, vocab.ActivityTypeAnnounce:
-		return []iter.Seq[string]{actor.followers, activity.Object().RangeAddressees()}
+		object := activity.Object()
+		return []iter.Seq[string]{actor.followers, object.RangeAddressees(), rangeAuthors(object)}
 	}
 
 	// Any other activity is undone for the recipients that it names

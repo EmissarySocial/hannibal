@@ -9,7 +9,7 @@ import (
 )
 
 // SendAnnounce announces (boosts) an object to the Actor's followers and the
-// object's addressees.
+// object's addressees and authors.
 func (actor *Actor) SendAnnounce(announceID string, object streams.Document) {
 
 	// RULE: A nil Actor sends nothing
@@ -30,5 +30,5 @@ func (actor *Actor) SendAnnounce(announceID string, object streams.Document) {
 		vocab.PropertyPublished: datetime.Now(),
 	}
 
-	actor.Send(message, actor.followers, object.RangeAddressees())
+	actor.Send(message, actor.followers, object.RangeAddressees(), rangeAuthors(object))
 }

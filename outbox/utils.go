@@ -3,6 +3,7 @@ package outbox
 import (
 	"iter"
 
+	"github.com/benpate/hannibal/streams"
 	"github.com/rs/zerolog"
 )
 
@@ -29,4 +30,15 @@ func makeIterator[T any](values ...T) iter.Seq[T] {
 			}
 		}
 	}
+}
+
+// rangeAuthors returns the IDs in an object's attributedTo, and none for an object that is a bare URL
+func rangeAuthors(object streams.Document) iter.Seq[string] {
+
+	// RULE: Reading a property of a bare URL would load it again, so its authors are not read
+	if !object.IsMap() {
+		return makeIterator[string]()
+	}
+
+	return object.AttributedTo().RangeIDs()
 }

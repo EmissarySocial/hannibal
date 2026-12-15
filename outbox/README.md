@@ -30,8 +30,11 @@ actor.SendCreate(note)
 The typed helpers build the wrapping activity for you: `SendCreate`, `SendUpdate`, `SendDelete`, `SendFollow`, `SendAccept`, `SendLike`, `SendDislike`, `SendAnnounce`, and `SendUndo`. For anything they don't cover, `Send(message, recipients...)` delivers a raw activity, and `SendOne(recipientID, message)` delivers to a single recipient.
 
 - `SendDelete(document)` takes the deleted document and sends its `id` as the `object`. A document with no `id` is reported and nothing is sent.
+- `SendLike`, `SendDislike` and `SendAnnounce` go to the followers, the object's addressees, and the authors in its `attributedTo`. The authors of an object passed as a bare URL are not read.
 - `SendAccept(acceptID, activity)` goes to the `actor` of the accepted activity, read by id, so the activity needs no client.
-- `SendUndo(activity)` goes to the activity's own addressees and to whoever the builder of its type sends to: the followed actor for a `Follow`, and the followers plus the object's addressees for a `Like`, `Dislike` or `Announce`.
+- `SendUndo(activity)` goes to the activity's own addressees and to whoever the builder of its type sends to: the followed actor for a `Follow`, and the followers plus the object's addressees and authors for a `Like`, `Dislike` or `Announce`.
+
+A recipient whose document claims an `id` or names an `inbox` on an origin other than that of the URL it was loaded from is not sent the activity: `Send` reports the failure, and `SendOne` returns it. `Send` skips a collection that the activity names, such as a followers collection in `cc`, without a report; `SendOne` returns an error for one.
 
 Every delivery follows a redirect only to the inbox's own host and port, and reads no more than `streams.MaxResponseSize` bytes of the answer.
 

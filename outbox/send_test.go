@@ -19,9 +19,8 @@ import (
 )
 
 // mockClient is a streams.Client that resolves any recipient URI to a document
-// whose inbox points at the configured inbox URL. This lets SendOne run fully
-// offline: the "recipient lookup" is in-memory, and the actual POST goes to an
-// httptest server.
+// whose inbox points at the configured inbox URL. The recipient lookup is in-memory,
+// the POST goes to an httptest server, and a recipient must be on that server's origin.
 type mockClient struct {
 	inboxURL string
 }
@@ -84,7 +83,7 @@ func TestSendOne(t *testing.T) {
 		vocab.PropertyActor: actor.ActorID(),
 	}
 
-	err := actor.SendOne("https://remote.example.com/users/bob", message)
+	err := actor.SendOne(recorder.actor("bob"), message)
 	require.NoError(t, err)
 
 	require.Equal(t, 1, recorder.count())
@@ -99,7 +98,7 @@ func TestSend_DeliversToRealRecipient(t *testing.T) {
 	actor := newSendingActor(t, recorder)
 
 	message := mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}
-	actor.Send(message, makeIterator("https://remote.example.com/users/bob"))
+	actor.Send(message, makeIterator(recorder.actor("bob")))
 
 	assert.Equal(t, 1, recorder.count())
 }
@@ -115,13 +114,13 @@ func TestSendFollow(t *testing.T) {
 	recorder := newInboxRecorder(t)
 	actor := newSendingActor(t, recorder)
 
-	actor.SendFollow("https://example.com/activities/follow-1", "https://remote.example.com/users/bob")
+	actor.SendFollow("https://example.com/activities/follow-1", recorder.actor("bob"))
 
 	require.Equal(t, 1, recorder.count())
 	body := recorder.lastBody()
 	assert.Equal(t, vocab.ActivityTypeFollow, body.GetString(vocab.PropertyType))
 	assert.Equal(t, "https://example.com/users/alice", body.GetString(vocab.PropertyActor))
-	assert.Equal(t, "https://remote.example.com/users/bob", body.GetString(vocab.PropertyObject))
+	assert.Equal(t, recorder.actor("bob"), body.GetString(vocab.PropertyObject))
 }
 
 // TestSendUndo is the regression guard for the actor.ActorID method-value bug:
@@ -136,7 +135,7 @@ func TestSendUndo(t *testing.T) {
 	activity := streams.NewDocument(map[string]any{
 		vocab.PropertyID:   "https://example.com/activities/like-1",
 		vocab.PropertyType: vocab.ActivityTypeLike,
-		vocab.PropertyTo:   "https://remote.example.com/users/bob",
+		vocab.PropertyTo:   recorder.actor("bob"),
 	})
 
 	actor.SendUndo(activity)
@@ -173,7 +172,7 @@ func TestSignRequest(t *testing.T) {
 		// would otherwise block.
 		WithAllowPrivateIPs(true))
 
-	err = actor.SendOne("https://remote.example.com/users/bob", mapof.Any{
+	err = actor.SendOne(server.URL+"/users/bob", mapof.Any{
 		vocab.PropertyType: vocab.ActivityTypeCreate,
 	})
 	require.NoError(t, err)
@@ -229,6 +228,11 @@ func newSendingActor(t *testing.T, recorder *inboxRecorder) Actor {
 		WithAllowPrivateIPs(true))
 }
 
+// actor returns the URL of an actor on the recorder's server, which mockClient gives the recorder's inbox
+func (r *inboxRecorder) actor(name string) string {
+	return r.server.URL + "/users/" + name
+}
+
 // count returns the number of requests the recorder has received
 func (r *inboxRecorder) count() int {
 	r.mu.Lock()
@@ -271,7 +275,7 @@ func TestSend_StripsBlindRecipients(t *testing.T) {
 		recorder := newInboxRecorder(t)
 		actor := newSendingActor(t, recorder)
 
-		actor.Send(message, makeIterator("https://remote.example.com/users/bob"))
+		actor.Send(message, makeIterator(recorder.actor("bob")))
 
 		require.Equal(t, 1, recorder.count())
 		assert.NotContains(t, recorder.lastRaw(), "secret")
@@ -284,7 +288,7 @@ func TestSend_StripsBlindRecipients(t *testing.T) {
 		recorder := newInboxRecorder(t)
 		actor := newSendingActor(t, recorder)
 
-		require.NoError(t, actor.SendOne("https://remote.example.com/users/bob", message))
+		require.NoError(t, actor.SendOne(recorder.actor("bob"), message))
 
 		require.Equal(t, 1, recorder.count())
 		assert.NotContains(t, recorder.lastRaw(), "secret")
@@ -318,8 +322,8 @@ func TestSend_OneCopyPerRecipient(t *testing.T) {
 	recorder := newInboxRecorder(t)
 	actor := newSendingActor(t, recorder)
 
-	bob := "https://remote.example.com/users/bob"
-	carol := "https://remote.example.com/users/carol"
+	bob := recorder.actor("bob")
+	carol := recorder.actor("carol")
 
 	actor.Send(mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate},
 		makeIterator(bob, carol),
@@ -373,7 +377,7 @@ func TestSendOne_KeyCannotSign(t *testing.T) {
 		WithClient(mockClient{inboxURL: recorder.server.URL}),
 		WithAllowPrivateIPs(true))
 
-	err := actor.SendOne("https://remote.example.com/users/bob", mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
+	err := actor.SendOne(recorder.actor("bob"), mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
 	require.Error(t, err)
 	assert.Zero(t, recorder.count())
 }

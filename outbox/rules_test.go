@@ -24,12 +24,8 @@ import (
  * Test Doubles
  ******************************************/
 
-// These actors are on a host that uri.IsValidURL accepts, so a hidden load would be attempted
-const (
-	testBob   = "https://example.com/users/bob"
-	testCarol = "https://example.com/users/carol"
-	testNote  = "https://example.com/notes/1"
-)
+// testNote is on a host that uri.IsValidURL accepts, so a hidden load would be attempted
+const testNote = "https://example.com/notes/1"
 
 // recipientServer is a remote server on which every actor has an inbox of their own, so a
 // test can tell who received each delivery
@@ -83,6 +79,11 @@ func (server *recipientServer) Save(streams.Document) error { return nil }
 // Delete implements streams.Client
 func (server *recipientServer) Delete(string) error { return nil }
 
+// actor returns the URL of an actor on the server, whose inbox Load puts on the same server
+func (server *recipientServer) actor(name string) string {
+	return server.server.URL + "/users/" + name
+}
+
 // take returns who has received a delivery since the last call, in sorted order, with the
 // last body that arrived
 func (server *recipientServer) take() ([]string, mapof.Any) {
@@ -113,7 +114,7 @@ func newActorOn(t *testing.T, server *recipientServer) Actor {
 
 	return NewActor("https://example.com/users/alice", privateKey,
 		WithClient(server),
-		WithFollowers(makeIterator(testCarol)),
+		WithFollowers(makeIterator(server.actor("carol"))),
 		WithAllowPrivateIPs(true))
 }
 
@@ -131,14 +132,14 @@ func TestSendAccept_ActorIsAURL(t *testing.T) {
 	follow := streams.NewDocument(map[string]any{
 		vocab.PropertyID:     "https://example.com/follows/1",
 		vocab.PropertyType:   vocab.ActivityTypeFollow,
-		vocab.PropertyActor:  testBob,
+		vocab.PropertyActor:  server.actor("bob"),
 		vocab.PropertyObject: actor.ActorID(),
 	})
 
 	actor.SendAccept("https://example.com/users/alice/accepts/1", follow)
 
 	recipients, body := server.take()
-	require.Equal(t, []string{testBob}, recipients)
+	require.Equal(t, []string{server.actor("bob")}, recipients)
 	require.Equal(t, vocab.ActivityTypeAccept, body.GetString(vocab.PropertyType))
 }
 
@@ -151,18 +152,28 @@ func TestSendAccept_ActorIsAURL(t *testing.T) {
 func TestSendUndo_ReachesWhoTheOriginalReached(t *testing.T) {
 
 	// A post by bob, addressed to bob, that the actor reacts to
-	note := streams.NewDocument(map[string]any{
-		vocab.PropertyID:           testNote,
-		vocab.PropertyType:         vocab.ObjectTypeNote,
-		vocab.PropertyAttributedTo: testBob,
-		vocab.PropertyTo:           testBob,
-	})
+	note := func(bob string) streams.Document {
+		return streams.NewDocument(map[string]any{
+			vocab.PropertyID:           testNote,
+			vocab.PropertyType:         vocab.ObjectTypeNote,
+			vocab.PropertyAttributedTo: bob,
+			vocab.PropertyTo:           bob,
+		})
+	}
 
-	builders := map[string]func(actor *Actor){
-		vocab.ActivityTypeLike:     func(actor *Actor) { actor.SendLike("https://example.com/users/alice/likes/1", note) },
-		vocab.ActivityTypeDislike:  func(actor *Actor) { actor.SendDislike("https://example.com/users/alice/dislikes/1", note) },
-		vocab.ActivityTypeAnnounce: func(actor *Actor) { actor.SendAnnounce("https://example.com/users/alice/announces/1", note) },
-		vocab.ActivityTypeFollow:   func(actor *Actor) { actor.SendFollow("https://example.com/users/alice/follows/1", testBob) },
+	builders := map[string]func(actor *Actor, bob string){
+		vocab.ActivityTypeLike: func(actor *Actor, bob string) {
+			actor.SendLike("https://example.com/users/alice/likes/1", note(bob))
+		},
+		vocab.ActivityTypeDislike: func(actor *Actor, bob string) {
+			actor.SendDislike("https://example.com/users/alice/dislikes/1", note(bob))
+		},
+		vocab.ActivityTypeAnnounce: func(actor *Actor, bob string) {
+			actor.SendAnnounce("https://example.com/users/alice/announces/1", note(bob))
+		},
+		vocab.ActivityTypeFollow: func(actor *Actor, bob string) {
+			actor.SendFollow("https://example.com/users/alice/follows/1", bob)
+		},
 	}
 
 	for activityType, build := range builders {
@@ -173,7 +184,7 @@ func TestSendUndo_ReachesWhoTheOriginalReached(t *testing.T) {
 			actor := newActorOn(t, server)
 
 			// Send the original, and keep the activity as it arrived
-			build(&actor)
+			build(&actor, server.actor("bob"))
 			original, sent := server.take()
 			require.NotEmpty(t, original)
 			require.Equal(t, activityType, sent.GetString(vocab.PropertyType))
@@ -199,12 +210,12 @@ func TestSendUndo_UnknownTypeUsesItsOwnAddressees(t *testing.T) {
 	actor.SendUndo(streams.NewDocument(map[string]any{
 		vocab.PropertyID:     "https://example.com/users/alice/blocks/1",
 		vocab.PropertyType:   vocab.ActivityTypeBlock,
-		vocab.PropertyTo:     testBob,
+		vocab.PropertyTo:     server.actor("bob"),
 		vocab.PropertyObject: "https://example.com/users/mallory",
 	}))
 
 	recipients, _ := server.take()
-	require.Equal(t, []string{testBob}, recipients)
+	require.Equal(t, []string{server.actor("bob")}, recipients)
 }
 
 /******************************************
@@ -222,11 +233,11 @@ func TestSendDelete_NamesTheDeletedDocument(t *testing.T) {
 		vocab.PropertyID:      testNote,
 		vocab.PropertyType:    vocab.ObjectTypeNote,
 		vocab.PropertyContent: "The body of a deleted post is not sent again",
-		vocab.PropertyTo:      testBob,
+		vocab.PropertyTo:      server.actor("bob"),
 	}))
 
 	recipients, body := server.take()
-	require.Equal(t, []string{testBob, testCarol}, recipients)
+	require.Equal(t, []string{server.actor("bob"), server.actor("carol")}, recipients)
 	require.Equal(t, vocab.ActivityTypeDelete, body.GetString(vocab.PropertyType))
 	require.Equal(t, testNote, body[vocab.PropertyObject], "the object is the id of what was deleted")
 }
@@ -239,7 +250,7 @@ func TestSendDelete_DocumentWithoutID(t *testing.T) {
 
 	actor.SendDelete(streams.NewDocument(map[string]any{
 		vocab.PropertyType: vocab.ObjectTypeNote,
-		vocab.PropertyTo:   testBob,
+		vocab.PropertyTo:   server.actor("bob"),
 	}))
 
 	recipients, _ := server.take()
@@ -264,7 +275,7 @@ func TestSendOne_RedirectToAnotherOrigin(t *testing.T) {
 	actor := newSendingActor(t, victim)
 	actor.With(WithClient(mockClient{inboxURL: redirector.URL + "/inbox"}))
 
-	err := actor.SendOne(testBob, mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
+	err := actor.SendOne(redirector.URL+"/users/bob", mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
 
 	require.Error(t, err)
 	require.True(t, derp.IsForbidden(err), "a refused redirect is not a server error")
@@ -292,7 +303,7 @@ func TestSendOne_RedirectOnTheSameOrigin(t *testing.T) {
 	actor := newSendingActor(t, newInboxRecorder(t))
 	actor.With(WithClient(mockClient{inboxURL: server.URL + "/inbox"}))
 
-	require.NoError(t, actor.SendOne(testBob, mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}))
+	require.NoError(t, actor.SendOne(server.URL+"/users/bob", mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}))
 	require.Equal(t, 1, delivered)
 }
 
@@ -362,10 +373,240 @@ func TestSendOne_OversizedResponse(t *testing.T) {
 			actor := newSendingActor(t, newInboxRecorder(t))
 			actor.With(WithClient(mockClient{inboxURL: server.URL + "/inbox"}))
 
-			err := actor.SendOne(testBob, mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
+			err := actor.SendOne(server.URL+"/users/bob", mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate})
 
 			require.Equal(t, expectedCode, derp.ErrorCode(err), "%v", err)
 			require.Less(t, <-written, floodSize, "the delivery hung up before the whole answer was written")
 		})
 	}
+}
+
+/******************************************
+ * Recipients on another origin
+ ******************************************/
+
+// documentClient is a streams.Client that answers each URL with a fixed document
+type documentClient map[string]map[string]any
+
+// Load returns the document for this URL, or a NotFound error
+func (client documentClient) Load(documentURL string, _ ...any) (streams.Document, error) {
+
+	if document, exists := client[documentURL]; exists {
+		return streams.NewDocument(document, streams.WithClient(client)), nil
+	}
+
+	return streams.NilDocument(), derp.NotFound("outbox.documentClient.Load", "Document not found", documentURL)
+}
+
+// SetRootClient implements streams.Client
+func (client documentClient) SetRootClient(streams.Client) {}
+
+// Save implements streams.Client
+func (client documentClient) Save(streams.Document) error { return nil }
+
+// Delete implements streams.Client
+func (client documentClient) Delete(string) error { return nil }
+
+// countingReporter counts the errors that derp.Report receives
+type countingReporter struct {
+	mutex sync.Mutex
+	count int
+}
+
+// Report counts one error
+func (reporter *countingReporter) Report(error) {
+	reporter.mutex.Lock()
+	defer reporter.mutex.Unlock()
+	reporter.count++
+}
+
+// reported returns how many errors have been reported
+func (reporter *countingReporter) reported() int {
+	reporter.mutex.Lock()
+	defer reporter.mutex.Unlock()
+	return reporter.count
+}
+
+// captureReports sends derp.Report to a countingReporter until the test ends
+func captureReports(t *testing.T) *countingReporter {
+
+	t.Helper()
+
+	original := derp.Reporters()
+	t.Cleanup(func() { derp.SetReporters(original...) })
+
+	result := &countingReporter{}
+	derp.SetReporters(result)
+	return result
+}
+
+// TestSendOne_RecipientOnAnotherOrigin verifies that a recipient document cannot send the
+// signed POST to another server, by naming an inbox there or by claiming an id there
+func TestSendOne_RecipientOnAnotherOrigin(t *testing.T) {
+
+	victim := newInboxRecorder(t)
+	attacker := newInboxRecorder(t)
+
+	// Each recipient is loaded from the attacker's server
+	inboxElsewhere := attacker.actor("inbox-elsewhere")
+	idElsewhere := attacker.actor("id-elsewhere")
+
+	client := documentClient{
+		inboxElsewhere: {
+			vocab.PropertyID:    inboxElsewhere,
+			vocab.PropertyType:  vocab.ActorTypePerson,
+			vocab.PropertyInbox: victim.server.URL + "/inbox",
+		},
+		idElsewhere: {
+			vocab.PropertyID:    victim.actor("anyone"),
+			vocab.PropertyType:  vocab.ActorTypePerson,
+			vocab.PropertyInbox: attacker.server.URL + "/inbox",
+		},
+	}
+
+	actor := newSendingActor(t, victim)
+	actor.With(WithClient(client))
+
+	message := mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}
+
+	for _, recipientID := range []string{inboxElsewhere, idElsewhere} {
+		err := actor.SendOne(recipientID, message)
+		require.True(t, derp.IsForbidden(err), "%s: %v", recipientID, err)
+	}
+
+	actor.Send(message, makeIterator(inboxElsewhere, idElsewhere))
+
+	require.Zero(t, victim.count(), "the victim's server receives no POST")
+	require.Zero(t, attacker.count(), "a document that claims another id receives no POST")
+}
+
+/******************************************
+ * Collections in the addressing
+ ******************************************/
+
+// TestSend_CollectionIsSkippedQuietly verifies that a collection that a message names, such as
+// the followers in `cc`, is skipped without a report, while an actor with no inbox is reported
+func TestSend_CollectionIsSkippedQuietly(t *testing.T) {
+
+	recorder := newInboxRecorder(t)
+	followers := recorder.actor("bob") + "/followers"
+	noInbox := recorder.actor("noinbox")
+
+	client := documentClient{
+		followers: {vocab.PropertyID: followers, vocab.PropertyType: vocab.CoreTypeOrderedCollection},
+		noInbox:   {vocab.PropertyID: noInbox, vocab.PropertyType: vocab.ActorTypePerson},
+	}
+
+	actor := newSendingActor(t, recorder)
+	actor.With(WithClient(client))
+
+	message := mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}
+
+	reports := captureReports(t)
+	actor.Send(message, makeIterator(followers))
+	require.Zero(t, reports.reported(), "a collection is ordinary addressing, not an error")
+
+	actor.Send(message, makeIterator(noInbox))
+	require.Equal(t, 1, reports.reported(), "an actor with no inbox is still reported")
+
+	require.Zero(t, recorder.count())
+}
+
+/******************************************
+ * The author of the object
+ ******************************************/
+
+// TestSendReaction_ReachesTheAuthor verifies that a Like, Dislike or Announce of a public post,
+// and the Undo of each one, reaches the post's author
+func TestSendReaction_ReachesTheAuthor(t *testing.T) {
+
+	builders := map[string]func(actor *Actor, note streams.Document){
+		vocab.ActivityTypeLike: func(actor *Actor, note streams.Document) {
+			actor.SendLike("https://example.com/users/alice/likes/1", note)
+		},
+		vocab.ActivityTypeDislike: func(actor *Actor, note streams.Document) {
+			actor.SendDislike("https://example.com/users/alice/dislikes/1", note)
+		},
+		vocab.ActivityTypeAnnounce: func(actor *Actor, note streams.Document) {
+			actor.SendAnnounce("https://example.com/users/alice/announces/1", note)
+		},
+	}
+
+	for activityType, build := range builders {
+
+		t.Run(activityType, func(t *testing.T) {
+
+			server := newRecipientServer(t)
+			actor := newActorOn(t, server)
+			bob := server.actor("bob")
+
+			// A public post by bob, which names no one but the Public marker
+			note := streams.NewDocument(map[string]any{
+				vocab.PropertyID:           testNote,
+				vocab.PropertyType:         vocab.ObjectTypeNote,
+				vocab.PropertyAttributedTo: bob,
+				vocab.PropertyTo:           []any{vocab.NamespaceActivityStreamsPublic},
+			})
+
+			build(&actor, note)
+			recipients, sent := server.take()
+			require.Equal(t, []string{bob, server.actor("carol")}, recipients)
+
+			actor.SendUndo(streams.NewDocument(map[string]any(sent)))
+			recipients, _ = server.take()
+			require.Equal(t, []string{bob, server.actor("carol")}, recipients)
+		})
+	}
+}
+
+// loadCounter is a streams.Client that counts its loads, and answers each with a public Note
+type loadCounter struct {
+	mutex sync.Mutex
+	loads int
+	bob   string
+}
+
+// Load counts one load and returns a public Note by bob
+func (client *loadCounter) Load(documentURL string, _ ...any) (streams.Document, error) {
+
+	client.mutex.Lock()
+	client.loads++
+	client.mutex.Unlock()
+
+	return streams.NewDocument(map[string]any{
+		vocab.PropertyID:           documentURL,
+		vocab.PropertyType:         vocab.ObjectTypeNote,
+		vocab.PropertyAttributedTo: client.bob,
+	}), nil
+}
+
+// SetRootClient implements streams.Client
+func (client *loadCounter) SetRootClient(streams.Client) {}
+
+// Save implements streams.Client
+func (client *loadCounter) Save(streams.Document) error { return nil }
+
+// Delete implements streams.Client
+func (client *loadCounter) Delete(string) error { return nil }
+
+// TestSendLike_BareURLLoadsNoMore verifies that reading the author of an object that is a bare
+// URL adds no load to the ones the builder already makes
+func TestSendLike_BareURLLoadsNoMore(t *testing.T) {
+
+	server := newRecipientServer(t)
+	actor := newActorOn(t, server)
+
+	// Count the loads that reading the addressees of a bare URL makes on its own
+	baseline := &loadCounter{bob: server.actor("bob")}
+	require.Empty(t, slices.Collect(streams.NewDocument(testNote, streams.WithClient(baseline)).RangeAddressees()))
+
+	counter := &loadCounter{bob: server.actor("bob")}
+	note := streams.NewDocument(testNote, streams.WithClient(counter))
+
+	actor.SendLike("https://example.com/users/alice/likes/1", note)
+
+	recipients, _ := server.take()
+	require.Equal(t, []string{server.actor("carol")}, recipients)
+	require.NotZero(t, baseline.loads)
+	require.Equal(t, baseline.loads, counter.loads)
 }

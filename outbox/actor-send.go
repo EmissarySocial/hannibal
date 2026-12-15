@@ -14,6 +14,7 @@ import (
 	"github.com/benpate/remote"
 	"github.com/benpate/remote/options"
 	"github.com/benpate/rosetta/mapof"
+	"github.com/benpate/uri"
 )
 
 /******************************************
@@ -74,7 +75,20 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 			sent[recipientID] = struct{}{}
 
-			if err := actor.sendStripped(recipientID, stripped); err != nil {
+			inboxURL, err := actor.inboxOf(recipientID)
+
+			if err != nil {
+				derp.Report(derp.Wrap(err, location, "Unable to find recipient's inbox", recipientID))
+				continue
+			}
+
+			// RULE: A collection that the message names, such as the followers in `cc`, has no
+			// inbox of its own, and is skipped without a report
+			if inboxURL == "" {
+				continue
+			}
+
+			if err := actor.post(inboxURL, stripped); err != nil {
 				derp.Report(derp.Wrap(err, location, "Unable to send message", recipientID))
 			}
 		}
@@ -99,25 +113,70 @@ func (actor *Actor) SendOne(recipientID string, message mapof.Any) error {
 	return actor.sendStripped(recipientID, stripped)
 }
 
-// sendStripped delivers a message that holds no blind recipients to one recipient's inbox
+// sendStripped delivers a message that contains no blind recipients to one recipient's inbox
 func (actor *Actor) sendStripped(recipientID string, message map[string]any) error {
 
 	const location = "hannibal.outbox.Actor.sendStripped"
+
+	inboxURL, err := actor.inboxOf(recipientID)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Unable to find recipient's inbox", recipientID)
+	}
+
+	// RULE: Only a recipient with an inbox can be sent anything. A collection has none.
+	if inboxURL == "" {
+		return derp.BadRequest(location, "Recipient has no inbox", recipientID)
+	}
+
+	return actor.post(inboxURL, message)
+}
+
+// inboxOf loads a recipient and returns their inbox URL. A collection has no inbox, and
+// returns an empty string with no error.
+func (actor *Actor) inboxOf(recipientID string) (string, error) {
+
+	const location = "hannibal.outbox.Actor.inboxOf"
 
 	// Use the recipientID to look up their inbox URL
 	recipient := streams.NewDocument(recipientID, streams.WithClient(actor.getClient()))
 	recipient, err := recipient.Load()
 
 	if err != nil {
-		return derp.Wrap(err, location, "Unable to load recipient", recipientID)
+		return "", derp.Wrap(err, location, "Unable to load recipient", recipientID)
+	}
+
+	// RULE: A recipient's id must be on the origin that its document was loaded from. A document
+	// chooses its own id, so only the URL that was loaded says whose server answered.
+	if uri.NotSameOrigin(recipient.ID(), recipientID) {
+		return "", derp.Forbidden(location, "Recipient's id is not on the host it was loaded from", "loaded: "+recipientID, "recipient: "+recipient.ID())
 	}
 
 	inboxURL := recipient.Inbox().ID()
 
-	// RULE: Only a recipient with an inbox can be sent anything. A collection has none.
 	if inboxURL == "" {
-		return derp.BadRequest(location, "Recipient has no inbox", recipientID)
+
+		// A collection is ordinary addressing, and has no inbox
+		if recipient.IsCollection() {
+			return "", nil
+		}
+
+		return "", derp.BadRequest(location, "Recipient has no inbox", recipientID)
 	}
+
+	// RULE: The inbox must be on the origin the recipient was loaded from, so that a document
+	// cannot aim the signed POST at another server
+	if uri.NotSameOrigin(inboxURL, recipientID) {
+		return "", derp.Forbidden(location, "Inbox is not on the recipient's host", "loaded: "+recipientID, "inbox: "+inboxURL)
+	}
+
+	return inboxURL, nil
+}
+
+// post signs a message that contains no blind recipients, and delivers it to an inbox
+func (actor *Actor) post(inboxURL string, message map[string]any) error {
+
+	const location = "hannibal.outbox.Actor.post"
 
 	// RULE: InboxURL must be a valid URL
 	inbox, err := url.Parse(inboxURL)
