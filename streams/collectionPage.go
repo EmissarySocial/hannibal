@@ -46,7 +46,7 @@ func (c *CollectionPage) UnmarshalJSON(data []byte) error {
 	result := mapof.NewAny()
 
 	if err := json.Unmarshal(data, &result); err != nil {
-		return derp.Wrap(err, location, "Error unmarshalling JSON", string(data))
+		return derp.Wrap(err, location, "Error unmarshalling JSON")
 	}
 
 	return c.UnmarshalMap(result)
