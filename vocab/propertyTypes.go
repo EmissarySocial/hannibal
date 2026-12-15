@@ -73,6 +73,10 @@ const PropertyContentMap = "contentMap"
 // is NOT the same as the JSON-LD @context property.
 const PropertyContext = "context"
 
+// PropertyConversation is the "conversation" property, OStatus's name for a post's context
+// and the only one of the two that Mastodon reads.
+const PropertyConversation = "conversation"
+
 // PropertyCurrent is the "current" property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-current
 const PropertyCurrent = "current"
@@ -84,6 +88,10 @@ const PropertyDeleted = "deleted"
 // PropertyDescribes is the "describes" property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-describes
 const PropertyDescribes = "describes"
+
+// PropertyDirectMessage is the "directMessage" property, with which LitePub servers mark a
+// post as a direct message.
+const PropertyDirectMessage = "directMessage"
 
 // PropertyDuration is the "duration" property.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-duration

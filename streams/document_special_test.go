@@ -834,3 +834,36 @@ func TestDocument_AltText(t *testing.T) {
 	require.Equal(t, "", NewDocument("https://example.com/pic.png", WithClient(client)).AltText())
 	require.Equal(t, 0, client.loads)
 }
+
+// TestDocument_ContextOrConversation confirms that a context is read before a conversation, that
+// a conversation need not be a URL, and that a bare URL is not loaded.
+func TestDocument_ContextOrConversation(t *testing.T) {
+
+	tests := []struct {
+		name     string
+		value    any
+		expected string
+	}{
+		{"context only", map[string]any{vocab.PropertyContext: "https://example.com/contexts/1"}, "https://example.com/contexts/1"},
+		{"conversation only", map[string]any{vocab.PropertyConversation: "tag:example.com,2026:objectId=1:objectType=Conversation"}, "tag:example.com,2026:objectId=1:objectType=Conversation"},
+		{"context wins", map[string]any{vocab.PropertyContext: "https://example.com/contexts/1", vocab.PropertyConversation: "https://example.com/contexts/2"}, "https://example.com/contexts/1"},
+		{"empty context", map[string]any{vocab.PropertyContext: "", vocab.PropertyConversation: "https://example.com/contexts/2"}, "https://example.com/contexts/2"},
+		{"embedded context", map[string]any{vocab.PropertyContext: map[string]any{vocab.PropertyID: "https://example.com/contexts/1"}}, "https://example.com/contexts/1"},
+		{"unescaped", map[string]any{vocab.PropertyContext: "https://example.com/contexts?a=1&b=2"}, "https://example.com/contexts?a=1&b=2"},
+		{"conversation is an object", map[string]any{vocab.PropertyConversation: map[string]any{vocab.PropertyID: "https://example.com/contexts/2"}}, ""},
+		{"conversation is a number", map[string]any{vocab.PropertyConversation: 7}, ""},
+		{"neither", map[string]any{vocab.PropertyType: vocab.ObjectTypeNote}, ""},
+		{"nil", nil, ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.expected, NewDocument(test.value).ContextOrConversation())
+		})
+	}
+
+	// A bare URL would be loaded to read its context, so the client must see no request
+	client := &countingClient{}
+	require.Empty(t, NewDocument("https://example.com/notes/1", WithClient(client)).ContextOrConversation())
+	require.Zero(t, client.loads)
+}

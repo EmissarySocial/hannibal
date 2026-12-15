@@ -420,6 +420,31 @@ func isTagEnd(text string, position int) bool {
 }
 
 /******************************************
+ * Conversations
+ ******************************************/
+
+// ContextOrConversation returns the unescaped ID of the document's context, or its conversation
+// when it names no context. It reads only an object in hand, and loads nothing.
+func (document Document) ContextOrConversation() string {
+
+	// RULE: A bare URL is not loaded to find its context
+	if !document.IsMap() {
+		return ""
+	}
+
+	if context := document.Get(vocab.PropertyContext).ID(); context != "" {
+		return context
+	}
+
+	// RULE: A conversation is a string, and need not be a URL
+	if conversation := document.Get(vocab.PropertyConversation); conversation.IsString() {
+		return conversation.UnsafeString()
+	}
+
+	return ""
+}
+
+/******************************************
  * Delivery Metadata
  ******************************************/
 
