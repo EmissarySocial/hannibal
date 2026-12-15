@@ -8,7 +8,7 @@ import (
 )
 
 // RangeDocumentsBefore returns an iterator over the Documents published at or before a Unix
-// timestamp, in seconds. A timestamp of zero or less yields every Document.
+// timestamp, in seconds. A timestamp of zero or less yields every Document, dated or not.
 func RangeDocumentsBefore(iterator iter.Seq[streams.Document], beforeUnix int64) iter.Seq[streams.Document] {
 
 	return func(yield func(streams.Document) bool) {
@@ -29,8 +29,18 @@ func RangeDocumentsBefore(iterator iter.Seq[streams.Document], beforeUnix int64)
 
 			// Filter out documents published after the "before" date. One published in that
 			// same second is kept.
-			if hasLimit && document.Published().After(limitTime) {
-				continue
+			if hasLimit {
+
+				published := document.Published()
+
+				// RULE: A document with no published date is not shown to be before the limit
+				if published.IsZero() {
+					continue
+				}
+
+				if published.After(limitTime) {
+					continue
+				}
 			}
 
 			if !yield(document) {

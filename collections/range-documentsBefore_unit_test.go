@@ -129,6 +129,25 @@ func TestRangeDocumentsBefore_KeepsReading(t *testing.T) {
 	assert.Equal(t, []string{"https://example.com/earlier", "https://example.com/earliest"}, got)
 }
 
+// TestRangeDocumentsBefore_SkipsUndated confirms that, with a limit, a document with no
+// published date is skipped, and so is a bare URL that does not load
+func TestRangeDocumentsBefore_SkipsUndated(t *testing.T) {
+
+	base := time.Date(2024, time.January, 15, 12, 0, 0, 0, time.UTC)
+
+	undated := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/undated"})
+	unparsed := streams.NewDocument(map[string]any{vocab.PropertyID: "https://example.com/unparsed", vocab.PropertyPublished: "yesterday"})
+	unloaded := streams.NewDocument("https://example.com/missing", streams.WithClient(mapClient{documents: map[string]map[string]any{}}))
+	dated := docWithPublished("https://example.com/dated", base.Add(-time.Hour))
+
+	got := collectIDs(RangeDocumentsBefore(sliceIterator(undated, unparsed, unloaded, dated), base.Unix()))
+	assert.Equal(t, []string{"https://example.com/dated"}, got)
+
+	// Without a limit, every document is yielded
+	got = collectIDs(RangeDocumentsBefore(sliceIterator(undated, unparsed, dated), 0))
+	assert.Equal(t, []string{"https://example.com/undated", "https://example.com/unparsed", "https://example.com/dated"}, got)
+}
+
 // TestRangeDocumentsBefore_NilIterator confirms that a nil iterator is read as an empty one
 func TestRangeDocumentsBefore_NilIterator(t *testing.T) {
 	assert.Empty(t, collectIDs(RangeDocumentsBefore(nil, 0)))
