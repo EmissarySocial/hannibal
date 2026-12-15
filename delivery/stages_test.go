@@ -261,13 +261,16 @@ func TestIsEmail(t *testing.T) {
 	require.False(t, IsEmail(""))
 }
 
-// TestReportedRecipient verifies that an email recipient is reported by its scheme alone, and
-// every other recipient whole
+// TestReportedRecipient verifies that an email recipient, or any recipient that is not a web
+// address, is reported by its scheme alone, and every web address whole
 func TestReportedRecipient(t *testing.T) {
 	require.Equal(t, "mailto:", reportedRecipient("mailto:alice@remote.example"))
 	require.Equal(t, "mailto:", reportedRecipient("mailto:"))
 	require.Equal(t, testAlice, reportedRecipient(testAlice))
-	require.Equal(t, "MAILTO:alice@remote.example", reportedRecipient("MAILTO:alice@remote.example"), "IsEmail is case-sensitive, so this is not an email recipient")
+	require.Equal(t, "mailto:", reportedRecipient("MAILTO:alice@remote.example"), "the scheme is kept in lower case")
+	require.Equal(t, "acct:", reportedRecipient("acct:alice@remote.example"))
+	require.Empty(t, reportedRecipient("alice@remote.example"), "an address with no scheme is not reported at all")
+	require.Empty(t, reportedRecipient("%zz"), "a value that is not a URL is not reported at all")
 	require.Empty(t, reportedRecipient(""))
 }
 

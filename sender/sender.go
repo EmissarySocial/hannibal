@@ -260,8 +260,8 @@ func (sender *Sender) SendToSingleRecipient(args mapof.Any) queue.Result {
 		transaction.With(options.Debug())
 	}
 
-	// Send the transaction to the recipient's inbox.
-	// Errors will be handled by the asQueueResult() function in the queue.Consumer.
+	// Send the transaction to the recipient's inbox. The error, if any, decides whether the
+	// task is requeued, retried, or failed for good.
 	if err := transaction.Send(); err != nil {
 
 		// Special handling for HTTP 429 (Too Many Requests) error
@@ -274,6 +274,11 @@ func (sender *Sender) SendToSingleRecipient(args mapof.Any) queue.Result {
 			}
 
 			return queue.Requeue(requeueDelay(retryDuration))
+		}
+
+		// RULE: A timeout, a 408 included, says that the host is busy, so it is retried
+		if derp.IsTimeout(err) {
+			return queue.Error(derp.Wrap(err, location, "Unable to send HTTP request (Timeout can be retried)"))
 		}
 
 		// If this is our fault then it can't be retried. Fail accordingly.

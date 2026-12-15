@@ -143,6 +143,26 @@ func TestSendToSingleRecipient_ClientError(t *testing.T) {
 	assert.Equal(t, queue.ResultStatusFailure, result.Status)
 }
 
+// TestSendToSingleRecipient_RequestTimeout confirms a 408 response is retried, as a timeout is
+// in the delivery package, and not failed for good like other 4xx responses
+func TestSendToSingleRecipient_RequestTimeout(t *testing.T) {
+
+	sender, actorID := newKeyedSender(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusRequestTimeout)
+	}))
+	defer server.Close()
+
+	result := sender.SendToSingleRecipient(mapof.Any{
+		"actor":    actorID,
+		"inbox":    server.URL,
+		"activity": mapof.Any{"type": "Create", "actor": actorID},
+	})
+
+	assert.Equal(t, queue.ResultStatusError, result.Status)
+}
+
 // TestSendToSingleRecipient_TooManyRequests confirms a 429 response is requeued
 // rather than failed.
 func TestSendToSingleRecipient_TooManyRequests(t *testing.T) {

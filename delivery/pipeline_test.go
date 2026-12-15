@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -23,6 +24,8 @@ import (
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/require"
 )
 
@@ -491,6 +494,30 @@ func TestFanOut_DropsWhatHasNoInbox(t *testing.T) {
 
 	require.Equal(t, queue.ResultStatusSuccess, pipeline.FanOut(mapof.Any{"activity": activity}).Status)
 	require.Equal(t, []string{testAlice}, recorder.recipients())
+}
+
+// TestFanOut_HostlessRecipientIsLoggedByScheme verifies that a recipient that is not a web
+// address is dropped, and that the warning names it by its scheme alone
+func TestFanOut_HostlessRecipientIsLoggedByScheme(t *testing.T) {
+
+	var buffer bytes.Buffer
+
+	original := log.Logger
+	t.Cleanup(func() { log.Logger = original })
+	log.Logger = zerolog.New(&buffer)
+
+	taskQueue, recorder := newRecordingQueue()
+	pipeline := New(taskQueue, &documentClient{}, testSigners)
+
+	activity := mapof.Any{"id": testActor + "/1", "actor": testActor, "to": []any{"acct:dana@example.org", "MAILTO:erin@example.org", testAlice}}
+
+	require.Equal(t, queue.ResultStatusSuccess, pipeline.FanOut(mapof.Any{"activity": activity}).Status)
+	require.Equal(t, []string{testAlice}, recorder.recipients())
+
+	require.Contains(t, buffer.String(), `"recipient":"acct:"`)
+	require.Contains(t, buffer.String(), `"recipient":"mailto:"`)
+	require.NotContains(t, buffer.String(), "dana@example.org")
+	require.NotContains(t, buffer.String(), "erin@example.org")
 }
 
 /******************************************

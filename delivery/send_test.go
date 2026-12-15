@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
+	"github.com/benpate/derp"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/turbine/queue"
@@ -48,6 +50,48 @@ func TestSend_ActorIDOnAnotherOrigin(t *testing.T) {
 	result := test.pipeline.Send(test.args(impostor))
 	require.Equal(t, queue.ResultStatusFailure, result.Status)
 	require.Zero(t, test.server.count())
+}
+
+// countingReporter counts the errors that derp.Report receives
+type countingReporter struct {
+	mutex sync.Mutex
+	count int
+}
+
+// Report counts one error
+func (reporter *countingReporter) Report(error) {
+	reporter.mutex.Lock()
+	defer reporter.mutex.Unlock()
+	reporter.count++
+}
+
+// TestSend_RefusalIsReportedByTheQueue verifies that Send leaves the report of a refused
+// actor to the queue, which reports every Failure once
+func TestSend_RefusalIsReportedByTheQueue(t *testing.T) {
+
+	original := derp.Reporters()
+	t.Cleanup(func() { derp.SetReporters(original...) })
+
+	reporter := &countingReporter{}
+	derp.SetReporters(reporter)
+
+	test := newSendTest(t)
+
+	// One actor claims an id on another server, and one names an inbox on another server
+	impostor, document := test.server.actor("impostor")
+	document["id"] = "https://victim.example/users/anyone"
+	test.client.documents[impostor] = document
+
+	elsewhere, document := test.server.actor("elsewhere")
+	document["inbox"] = "https://victim.example/inbox"
+	test.client.documents[elsewhere] = document
+
+	for _, recipientURL := range []string{impostor, elsewhere} {
+		result := test.pipeline.Send(test.args(recipientURL))
+		require.Equal(t, queue.ResultStatusFailure, result.Status, recipientURL)
+	}
+
+	require.Zero(t, reporter.count)
 }
 
 // TestSend_CollectionClaimedThroughAnotherOriginsID verifies that an actor cannot own a

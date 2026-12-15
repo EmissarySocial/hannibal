@@ -87,9 +87,7 @@ func (pipeline Pipeline) Send(args mapof.Any) queue.Result {
 	// RULE: An actor's id must be on the origin that its document was loaded from. A document
 	// chooses its own id, so only the URL that was loaded says whose server answered.
 	if uri.NotSameOrigin(target.document.ID(), target.url) {
-		err := derp.Forbidden(location, "Actor's id is not on the host it was loaded from. Delivery dropped.", "loaded: "+target.url, "actor: "+target.document.ID())
-		derp.Report(err)
-		return queue.Failure(err)
+		return queue.Failure(derp.Forbidden(location, "Actor's id is not on the host it was loaded from. Delivery dropped.", "loaded: "+target.url, "actor: "+target.document.ID()))
 	}
 
 	// RULE: Every delivery goes to the recipient's own inbox, never a shared one
@@ -98,9 +96,7 @@ func (pipeline Pipeline) Send(args mapof.Any) queue.Result {
 	// RULE: The inbox must be on the origin the actor was loaded from. Otherwise a crowd of fake
 	// followers could each name a victim's server as their inbox, and every post would flood it.
 	if uri.NotSameOrigin(inboxURL, target.url) {
-		err := derp.Forbidden(location, "Inbox is not on the actor's host. Delivery dropped.", "loaded: "+target.url, "inbox: "+inboxURL)
-		derp.Report(err)
-		return queue.Failure(err)
+		return queue.Failure(derp.Forbidden(location, "Inbox is not on the actor's host. Delivery dropped.", "loaded: "+target.url, "inbox: "+inboxURL))
 	}
 
 	// Deliver, then choose what happens to the task

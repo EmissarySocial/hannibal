@@ -250,7 +250,7 @@ func (pipeline Pipeline) publish(actorID string, recipientURL string, message ou
 
 	// RULE: Only a web address can have an inbox
 	if HostOf(recipientURL) == "" {
-		log.Warn().Str("recipient", recipientURL).Msg("hannibal.delivery: dropped a recipient that is not a URL")
+		log.Warn().Str("recipient", reportedRecipient(recipientURL)).Msg("hannibal.delivery: dropped a recipient that is not a URL")
 		return nil
 	}
 

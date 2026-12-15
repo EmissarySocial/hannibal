@@ -15,6 +15,6 @@ type Locator interface {
 	// This method should look up individual actors, as well
 	// as collections (such as Followers, Circles, etc.)
 	// This method is not expected to de-duplicate inbox addresses;
-	// this action will be performed by the Outbox itself.
+	// the Sender removes duplicates itself.
 	Recipient(url string) (iter.Seq[string], error)
 }

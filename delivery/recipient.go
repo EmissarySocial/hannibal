@@ -30,15 +30,30 @@ func IsEmail(recipientURL string) bool {
 	return strings.HasPrefix(recipientURL, schemeMailto)
 }
 
-// reportedRecipient returns a recipient URL in the form an error may carry: an email recipient by
-// its scheme alone, because the address belongs to a person, and any other recipient whole
+// reportedRecipient returns a recipient URL in the form an error or log may include: a web address
+// whole, and anything else, such as `mailto:` or `acct:`, by its scheme alone
 func reportedRecipient(recipientURL string) string {
 
 	if IsEmail(recipientURL) {
 		return schemeMailto
 	}
 
-	return recipientURL
+	if HostOf(recipientURL) != "" {
+		return recipientURL
+	}
+
+	// RULE: A recipient that is not a web address may name a person, so only its scheme is kept
+	parsed, err := url.Parse(recipientURL)
+
+	if err != nil {
+		return ""
+	}
+
+	if parsed.Scheme == "" {
+		return ""
+	}
+
+	return parsed.Scheme + ":"
 }
 
 // HostOf returns the hostname of a URL in lower case, without its port, and an empty string
