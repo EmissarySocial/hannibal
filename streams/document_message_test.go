@@ -1,7 +1,10 @@
 package streams
 
 import (
+	"slices"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
@@ -242,4 +245,106 @@ func TestIsDirectMessage(t *testing.T) {
 
 	encrypted := NewDocument(testMLSCreate())
 	require.True(t, IsDirectMessage(encrypted, encrypted.Object(), "", ""))
+}
+
+// TestDocument_VisibleRecipients_ManyRecipients confirms that a long list of recipients, whose
+// length the sender chooses, is read in linear time
+func TestDocument_VisibleRecipients_ManyRecipients(t *testing.T) {
+
+	const count = 100_000
+
+	to := make([]any, count)
+
+	for index := range to {
+		to[index] = "https://example.com/@" + strconv.Itoa(index)
+	}
+
+	document := NewDocument(map[string]any{vocab.PropertyTo: to, vocab.PropertyCC: to})
+
+	start := time.Now()
+	result := document.VisibleRecipients()
+	elapsed := time.Since(start)
+
+	require.Len(t, result, count)
+	require.Equal(t, to[0], result[0], "the first recipient keeps its place")
+	require.Equal(t, to[count-1], result[count-1], "the last recipient keeps its place")
+	require.Less(t, elapsed, 3*time.Second, "reading %d recipients took %s", count, elapsed)
+}
+
+// TestDocument_MentionsAll_ManyIDs confirms that a long list of IDs is compared with the
+// mentions in linear time
+func TestDocument_MentionsAll_ManyIDs(t *testing.T) {
+
+	const mentionCount = 5_000
+	const idCount = 400_000
+
+	tags := make([]any, mentionCount)
+
+	for index := range tags {
+		tags[index] = testMention("https://example.com/@" + strconv.Itoa(index))
+	}
+
+	// Every ID is the last mention, so a search through the list reads all of it
+	last := "https://example.com/@" + strconv.Itoa(mentionCount-1)
+	ids := slices.Repeat([]string{last}, idCount)
+
+	object := NewDocument(map[string]any{vocab.PropertyTag: tags})
+
+	start := time.Now()
+	result := object.MentionsAll(ids...)
+	elapsed := time.Since(start)
+
+	require.True(t, result)
+	require.Less(t, elapsed, 3*time.Second, "comparing %d IDs took %s", idCount, elapsed)
+}
+
+// TestDocument_VisibleRecipients_BareURL confirms that a bare URL is not loaded to find its recipients
+func TestDocument_VisibleRecipients_BareURL(t *testing.T) {
+
+	client := &countingClient{}
+	document := NewDocument("https://example.com/notes/1", WithClient(client))
+
+	require.Empty(t, document.VisibleRecipients())
+	require.Zero(t, client.loads, "a bare URL is not loaded")
+}
+
+// TestDocument_TagsWithMentions_BareURL confirms that a bare URL is not loaded to find its tags,
+// so only the new Mentions are returned
+func TestDocument_TagsWithMentions_BareURL(t *testing.T) {
+
+	client := &countingClient{}
+	document := NewDocument("https://example.com/notes/1", WithClient(client))
+
+	require.Equal(t, []any{mapof.Any(testMention(testFriend))}, document.TagsWithMentions(testFriend))
+	require.Zero(t, client.loads, "a bare URL is not loaded")
+}
+
+// TestIsDirectMessage_MLS confirms that an MLS message is direct only when it is not public
+func TestIsDirectMessage_MLS(t *testing.T) {
+
+	// A private MLS message is direct, even to an actor it does not name
+	private := NewDocument(testMLSCreate())
+	require.True(t, IsDirectMessage(private, private.Object(), testFriend, ""))
+	require.True(t, IsDirectMessage(private, private.Object(), "", ""))
+
+	// A private MLS message is direct when it is addressed to the author's followers
+	followers := testMLSCreate()
+	followers[vocab.PropertyTo] = []any{testAudience}
+	followersDocument := NewDocument(followers)
+	require.True(t, IsDirectMessage(followersDocument, followersDocument.Object(), testMe, testAudience))
+
+	// A public MLS message is an ordinary post, wherever Public is named
+	for _, publicIRI := range []string{vocab.NamespaceActivityStreamsPublic, vocab.NamespaceASPublic, vocab.NamespacePublic} {
+
+		onActivity := testMLSCreate()
+		onActivity[vocab.PropertyTo] = []any{testMe, publicIRI}
+		activity := NewDocument(onActivity)
+		require.False(t, IsDirectMessage(activity, activity.Object(), testMe, ""), publicIRI)
+		require.False(t, IsDirectMessage(activity, activity.Object(), "", ""), publicIRI)
+
+		onObject := testMLSCreate()
+		onObject[vocab.PropertyObject].(map[string]any)[vocab.PropertyCC] = []any{testMe, publicIRI}
+		object := NewDocument(onObject)
+		require.False(t, IsDirectMessage(object, object.Object(), testMe, ""), publicIRI)
+	}
 }

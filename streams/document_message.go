@@ -57,11 +57,23 @@ func (document Document) VisibleRecipients() []string {
 
 	result := make([]string, 0)
 
+	// RULE: A bare URL is not loaded to find its recipients
+	if !document.IsMap() {
+		return result
+	}
+
+	// RULE: The sender chooses the length of these lists, so duplicates are found with a set
+	seen := make(map[string]struct{})
+
 	for _, property := range []string{vocab.PropertyTo, vocab.PropertyCC} {
 		for id := range document.Get(property).RangeIDs() {
-			if !slices.Contains(result, id) {
-				result = append(result, id)
+
+			if _, exists := seen[id]; exists {
+				continue
 			}
+
+			seen[id] = struct{}{}
+			result = append(result, id)
 		}
 	}
 
@@ -76,10 +88,15 @@ func (document Document) MentionsAll(ids ...string) bool {
 		return false
 	}
 
-	mentions := slices.Collect(document.RangeMentions())
+	// RULE: The sender chooses the number of mentions, so they are found with a set
+	mentions := make(map[string]struct{})
+
+	for mention := range document.RangeMentions() {
+		mentions[mention] = struct{}{}
+	}
 
 	for _, id := range ids {
-		if !slices.Contains(mentions, id) {
+		if _, exists := mentions[id]; !exists {
 			return false
 		}
 	}
@@ -90,6 +107,11 @@ func (document Document) MentionsAll(ids ...string) bool {
 // TagsWithMentions returns the document's tags that are objects, followed by a new Mention for
 // each of the provided IDs that has none. It does not change the document.
 func (document Document) TagsWithMentions(ids ...string) []any {
+
+	// RULE: A bare URL is not loaded to find its tags, so it reads as a document with none
+	if !document.IsMap() {
+		document = NilDocument()
+	}
 
 	result := make([]any, 0)
 
@@ -137,18 +159,19 @@ func DirectAudience(activity Document, object Document) []string {
 // of the activity's author, or "" when it is not known.
 func IsDirectMessage(activity Document, object Document, actorID string, followersURL string) bool {
 
-	// RULE: Anything MLS-encrypted is a private message, with no further test
-	if object.IsMLSMessage() {
-		return true
-	}
-
 	audience := DirectAudience(activity, object)
 
-	// RULE: A post addressed to the public, or to the author's followers, is an ordinary post
+	// RULE: A post addressed to the public is an ordinary post, even when it is MLS-encrypted
 	if slices.ContainsFunc(audience, IsPublicIRI) {
 		return false
 	}
 
+	// RULE: Anything else that is MLS-encrypted is a private message, with no further test
+	if object.IsMLSMessage() {
+		return true
+	}
+
+	// RULE: A post addressed to the author's followers is an ordinary post
 	if (followersURL != "") && slices.Contains(audience, followersURL) {
 		return false
 	}
