@@ -31,7 +31,6 @@ func TestValidateActivityType(t *testing.T) {
 		ActivityTypeListen,
 		ActivityTypeMove,
 		ActivityTypeOffer,
-		ActivityTypeQuestion,
 		ActivityTypeReject,
 		ActivityTypeRead,
 		ActivityTypeRemove,
@@ -66,6 +65,8 @@ func TestValidateActivityType(t *testing.T) {
 	// A valid actor/object type is not a valid activity type.
 	rejects("actor type", ActorTypePerson)
 	rejects("object type", ObjectTypeNote)
+	rejects("Question is an object", ActivityTypeQuestion)
+	rejects("ChatMessage is an object", ObjectTypeChatMessage)
 }
 
 // TestValidateActorType confirms every recognized actor type is returned
@@ -124,6 +125,8 @@ func TestValidateObjectType(t *testing.T) {
 		ObjectTypePublicMessage,
 		ObjectTypePrivateMessage,
 		ObjectTypeWelcome,
+		ObjectTypeChatMessage,
+		ActivityTypeQuestion,
 		LinkTypeMention,
 		LinkTypeHashtag,
 		CoreTypeObject,

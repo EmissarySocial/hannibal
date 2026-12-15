@@ -3,6 +3,7 @@ package streams
 import (
 	"testing"
 
+	"github.com/benpate/hannibal/corpus"
 	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +31,6 @@ func TestIsActivity(t *testing.T) {
 		vocab.ActivityTypeListen,
 		vocab.ActivityTypeMove,
 		vocab.ActivityTypeOffer,
-		vocab.ActivityTypeQuestion,
 		vocab.ActivityTypeReject,
 		vocab.ActivityTypeRead,
 		vocab.ActivityTypeRemove,
@@ -63,6 +63,8 @@ func TestIsActivity(t *testing.T) {
 		vocab.CoreTypeObject,
 		vocab.CoreTypeCollection,
 		vocab.LinkTypeMention,
+		vocab.ActivityTypeQuestion,
+		vocab.ObjectTypeChatMessage,
 	}
 
 	for _, other := range others {
@@ -90,4 +92,48 @@ func TestDocument_EmojiReact(t *testing.T) {
 		require.Equal(t, vocab.DocumentCategoryActivity, document.DocumentCategory(), activityType)
 		require.Equal(t, "https://example.com/notes/1", document.UnwrapActivity().ID(), activityType)
 	}
+}
+
+// TestIsObject confirms that a poll and a chat message are objects, and that each object type
+// is categorized as one
+func TestIsObject(t *testing.T) {
+
+	for _, objectType := range []string{vocab.ObjectTypeNote, vocab.ActivityTypeQuestion, vocab.ObjectTypeChatMessage} {
+		require.True(t, IsObject(objectType), objectType)
+		require.Equal(t, objectType, vocab.ValidateObjectType(objectType), objectType)
+		require.Equal(t, vocab.DocumentCategoryObject, DocumentCategory(objectType), objectType)
+	}
+
+	for _, other := range []string{"", vocab.ActivityTypeCreate, vocab.ActorTypePerson, vocab.CoreTypeCollection} {
+		require.False(t, IsObject(other), other)
+	}
+}
+
+// TestDocument_UnwrapActivity_Question confirms that a Mastodon poll unwraps to its Question,
+// read from the corpus
+func TestDocument_UnwrapActivity_Question(t *testing.T) {
+
+	examples, err := corpus.Fediverse(corpus.World{Actor: "https://example.com/users/alice", Followers: "https://example.com/users/alice/followers"})
+	require.NoError(t, err)
+
+	for _, example := range examples {
+
+		if example.Name != "mastodon-create-question" {
+			continue
+		}
+
+		value, err := example.Document()
+		require.NoError(t, err)
+
+		activity := NewDocument(value)
+		require.True(t, activity.IsActivity())
+
+		object := activity.UnwrapActivity()
+		require.Equal(t, vocab.ActivityTypeQuestion, object.Type())
+		require.True(t, object.IsObject())
+		require.Equal(t, activity.Object().ID(), object.ID())
+		return
+	}
+
+	require.Fail(t, "The corpus has no mastodon-create-question example")
 }

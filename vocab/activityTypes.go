@@ -72,7 +72,7 @@ const ActivityTypeMove = "Move"
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-offer
 const ActivityTypeOffer = "Offer"
 
-// ActivityTypeQuestion is the "Question" ActivityStreams activity type.
+// ActivityTypeQuestion is the "Question" ActivityStreams type, a poll, which is read as an object.
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question
 const ActivityTypeQuestion = "Question"
 

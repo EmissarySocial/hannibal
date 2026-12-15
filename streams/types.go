@@ -73,7 +73,9 @@ func IsObject(documentType string) bool {
 		vocab.ObjectTypeProfile,
 		vocab.ObjectTypeRelationship,
 		vocab.ObjectTypeTombstone,
-		vocab.ObjectTypeVideo:
+		vocab.ObjectTypeVideo,
+		vocab.ObjectTypeChatMessage,
+		vocab.ActivityTypeQuestion: // A poll is read as an object, as Mastodon sends it
 
 		return true
 	}

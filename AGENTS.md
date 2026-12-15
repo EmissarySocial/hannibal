@@ -28,7 +28,7 @@ A setter given a `Document`, an `Image`, or an `InteractionPolicy` stores the va
 - **A list whose first item is a URL is loaded as the bare URL is,** by `Get` and by `LoadLink` (Ben, 2026-12-02). `ID`, `IDs`, `RangeIDs` and `Range` still load nothing.
 - **`FirstImageAttachment`, `SummaryWithTagLinks` and `RangeMentions` skip an item that is not an object,** so a list of bare URLs costs them no loads. `FirstImageAttachment` examines `maxImageAttachments` items at most.
 - **`RangeAddressees` reads the actor with `Get(vocab.PropertyActor).RangeIDs()`,** so it names the actor with or without a client. An object loads nothing, and a bare URL is loaded once, through `LoadLink`, because the outbox builders pass a liked or boosted object by URL and need its addressees.
-- **`streams.IsActivity` asks `vocab.ValidateActivityType`,** so the list of activity types lives only in [validators.go](vocab/validators.go).
+- **`streams.IsActivity` asks `vocab.ValidateActivityType`,** so the list of activity types lives only in [validators.go](vocab/validators.go). `Question` is deliberately not in it: Mastodon, Misskey, and Pleroma send a poll as `Create{object: Question}`, so a Question is read as an object. Listed as an activity, it unwrapped to an empty object and every poll was dropped.
 
 ## Read a Document through its accessors, never through its map
 

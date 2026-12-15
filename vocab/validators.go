@@ -24,7 +24,6 @@ func ValidateActivityType(activityType string) string {
 		ActivityTypeListen,
 		ActivityTypeMove,
 		ActivityTypeOffer,
-		ActivityTypeQuestion,
 		ActivityTypeReject,
 		ActivityTypeRead,
 		ActivityTypeRemove,
@@ -88,6 +87,8 @@ func ValidateObjectType(objectType string) string {
 		ObjectTypePublicMessage,
 		ObjectTypePrivateMessage,
 		ObjectTypeWelcome,
+		ObjectTypeChatMessage,
+		ActivityTypeQuestion, // A poll is read as an object, as Mastodon sends it
 		LinkTypeMention,
 		LinkTypeHashtag,
 		CoreTypeObject,
