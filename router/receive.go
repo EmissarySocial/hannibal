@@ -126,8 +126,8 @@ func readActivity(request *http.Request, client streams.Client, config ReceiveCo
 		return streams.NilDocument(), derp.BadRequest(location, "Activity must be a JSON object")
 	}
 
-	// Log the request
-	if canDebug() && activity.Type() != vocab.ActivityTypeDelete {
+	// RULE: The dump includes headers and a body that may be private, so only Trace prints it
+	if canTrace() && activity.Type() != vocab.ActivityTypeDelete {
 		requestBytes, _ := httputil.DumpRequest(request, true)
 
 		fmt.Println("")
