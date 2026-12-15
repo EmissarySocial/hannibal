@@ -61,6 +61,9 @@ func ServeEmpty(writer http.ResponseWriter, request *http.Request, collectionID 
 // returns it via HTTP: `id`, `type`, and `totalItems`, with no `first` link and no `orderedItems`.
 func ServeSummary(writer http.ResponseWriter, request *http.Request, collectionID string, totalItems int64, options ...Option) error {
 
+	// RULE: `totalItems` is not negative, so a count below zero is an empty collection
+	totalItems = max(totalItems, 0)
+
 	// The absence of `first` is the signal: Mastodon reads a collection with a count and no
 	// first page as one the actor has chosen to hide. The README explains when to use this.
 	result := mapof.Any{

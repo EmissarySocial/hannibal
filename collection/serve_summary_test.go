@@ -62,6 +62,15 @@ func TestServeSummary_ZeroIsPublished(t *testing.T) {
 	assert.Contains(t, recorder.Body.String(), `"totalItems":0`)
 }
 
+// TestServeSummary_NegativeIsZero confirms a count below zero is published as an empty collection
+func TestServeSummary_NegativeIsZero(t *testing.T) {
+
+	ctx, recorder := newContext("https://example.com/followers")
+
+	require.NoError(t, ServeSummary(recorder, ctx, "https://example.com/followers", -5))
+	assert.EqualValues(t, 0, decodeBody(t, recorder)[vocab.PropertyTotalItems])
+}
+
 // TestServeSummary_ContentType confirms the response is labelled as ActivityPub.
 func TestServeSummary_ContentType(t *testing.T) {
 
