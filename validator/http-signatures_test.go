@@ -608,3 +608,39 @@ func TestHTTPSig_MissingArguments(t *testing.T) {
 		})
 	}
 }
+
+// TestDefaultKeyFinder_ActorClaimsAnotherID confirms that the default finder refuses an actor
+// document whose ID is not the URL it was loaded from
+func TestDefaultKeyFinder_ActorClaimsAnotherID(t *testing.T) {
+
+	actorID := "https://example.com/users/alice"
+	keyID := actorID + "#main-key"
+
+	activity := bareActorActivity(t, actorID)
+
+	client := &actorClient{actor: map[string]any{
+		"id":   "https://other.com/users/mallory",
+		"type": "Person",
+		"publicKey": map[string]any{
+			"id":           keyID,
+			"publicKeyPem": "PEM-ENCODED-KEY",
+		},
+	}}
+
+	key, err := defaultKeyFinder(&activity, client)(keyID)
+
+	require.Error(t, err)
+	require.Empty(t, key.PEM)
+}
+
+// TestHTTPSig_EmptyActor confirms that an activity with no actor is refused, even when the
+// signature's key ID names no actor either
+func TestHTTPSig_EmptyActor(t *testing.T) {
+
+	request, keyFinder := signedRequestForActor(t, "#main-key")
+
+	v := NewHTTPSig(keyFinder)
+	activity := streams.NewDocument(map[string]any{"type": "Create"})
+
+	require.Equal(t, ResultInvalid, v.Validate(request, &activity))
+}

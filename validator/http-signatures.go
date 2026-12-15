@@ -76,7 +76,15 @@ func (validator HTTPSig) Validate(request *http.Request, activity *streams.Docum
 
 	// Actor who owns the signature must match the Actor in the Activity. The actor is read as
 	// an ID, which loads nothing: `Actor()` is empty for a bare URL when the activity has no client.
-	if activityActorID := activity.ActorID(); signature.ActorID() != activityActorID {
+	activityActorID := activity.ActorID()
+
+	// RULE: An activity with no actor is refused. A key ID with no actor part would equal it.
+	if activityActorID == "" {
+		log.Trace().Msg("Hannibal Inbox: Activity names no Actor")
+		return ResultInvalid
+	}
+
+	if signature.ActorID() != activityActorID {
 		log.Trace().Str("signatureActor", signature.ActorID()).Str("activityActor", activityActorID).Msg("Hannibal Inbox: HTTP Signature Actor does not match Activity Actor")
 		return ResultInvalid
 	}
@@ -173,6 +181,12 @@ func defaultKeyFinder(activity *streams.Document, client streams.Client) sigs.Pu
 
 		if err != nil {
 			return sigs.PublicKey{}, derp.Wrap(err, location, "Retrieving Actor from ActivityPub activity", actorID)
+		}
+
+		// RULE: The document must be the actor that was asked for. A redirect, or a server that
+		// answers with another actor's document, would otherwise supply that actor's keys.
+		if actor.ID() != actorID {
+			return sigs.PublicKey{}, derp.BadRequest(location, "Actor document must have the ID it was loaded from", actorID, actor.ID())
 		}
 
 		// Search the Actor's public keys for the one that matches the provided keyID

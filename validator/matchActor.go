@@ -28,6 +28,11 @@ func (validator MatchActor) Validate(_ *http.Request, activity *streams.Document
 		return ResultInvalid
 	}
 
+	// RULE: A validator with no expected actor matches no activity, including one with no actor
+	if validator.actorID == "" {
+		return ResultInvalid
+	}
+
 	// The actor is read as an ID, which loads nothing. `Actor()` would compare the id that
 	// the actor's own server answers with.
 	if activity.ActorID() == validator.actorID {

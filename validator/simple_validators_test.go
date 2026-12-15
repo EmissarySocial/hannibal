@@ -103,3 +103,13 @@ func TestSimpleValidators_MissingArguments(t *testing.T) {
 	assert.Equal(t, ResultInvalid, NewMatchActor("").Validate(nil, nil), "an empty actor ID matches no missing activity")
 	assert.Equal(t, ResultValid, NewNone().Validate(nil, nil))
 }
+
+// TestMatchActor_EmptyActor confirms that a validator built with no actor ID matches no
+// activity, including one that names no actor
+func TestMatchActor_EmptyActor(t *testing.T) {
+
+	v := NewMatchActor("")
+	activity := streams.NewDocument(map[string]any{"type": "Create"})
+
+	assert.Equal(t, ResultInvalid, v.Validate(blankRequest(), &activity))
+}
