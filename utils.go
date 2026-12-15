@@ -1,6 +1,7 @@
 package hannibal
 
 import (
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
@@ -145,6 +146,11 @@ func parseAcceptEntry(text string) (acceptEntry, bool) {
 
 			// Neither 0 nor 1 is a defensible guess at what an unparseable q-value meant
 			if parseError != nil {
+				return acceptEntry{}, false
+			}
+
+			// RULE: NaN parses as a number but compares with no other, so it is unparseable too
+			if math.IsNaN(parsed) {
 				return acceptEntry{}, false
 			}
 

@@ -85,6 +85,7 @@ func TestAcceptsActivityPub(t *testing.T) {
 		{"html wins on quality", "text/html;q=1.0, application/activity+json;q=0.9", false},
 		{"malformed quality is discarded", "application/activity+json;q=bogus", false},
 		{"malformed parameter still selects", "application/activity+json;;", true},
+		{"NaN quality is discarded", "text/html;q=NaN, application/activity+json;q=0.5", true},
 
 		// A quoted parameter value may contain a comma; splitting inside it would lose the entry.
 		{"comma inside a quoted profile", `application/ld+json; profile="https://example.com/a,b"`, true},
@@ -118,12 +119,13 @@ func TestParseAcceptEntry(t *testing.T) {
 		{"quality above 1 is capped", "text/html;q=2", "text/html", 1, true},
 		{"media type is lowercased", "TEXT/HTML", "text/html", 1, true},
 		{"padding is trimmed", "  text/html ;  q=0.5 ", "text/html", 0.5, true},
-		{"malformed parameter keeps the default quality", "application/activity+json;;", "application/activity+json", 1, true},
 
 		// Refusals
 		{"q=0 is a refusal", "text/html;q=0", "", 0, false},
 		{"negative quality is a refusal", "text/html;q=-1", "", 0, false},
 		{"unparseable quality", "text/html;q=bogus", "", 0, false},
+		{"malformed parameter keeps the default quality", "application/activity+json;;", "application/activity+json", 1, true},
+		{"NaN quality", "text/html;q=NaN", "", 0, false},
 		{"empty entry", "", "", 0, false},
 		{"parameters only", ";q=1", "", 0, false},
 	}
