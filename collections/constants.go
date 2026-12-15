@@ -2,10 +2,10 @@ package collections
 
 // defaultMaxPages is the default bound on how many pages a traversal will follow
 // (override per-call with WithMaxPages).  The "next" chain is remote-controlled data,
-// so a cycle of non-empty pages (or an endlessly generated chain) would otherwise
-// iterate forever.  The empty-page check in RangePages only catches WriteFreely-style
-// loops of EMPTY pages; this cap is the backstop for everything else.  1024 pages is
-// far beyond any legitimate collection a crawler should walk in one pass.
+// so an endlessly generated chain of non-empty pages would otherwise iterate forever.
+// RangePages stops at a page it has already yielded and at two empty pages in a row;
+// this cap is the backstop for everything else.  1024 pages is far beyond any
+// legitimate collection a crawler should walk in one pass.
 const defaultMaxPages = 1024
 
 // defaultMaxDocuments is the default bound on how many documents RangeDocuments will

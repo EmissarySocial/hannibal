@@ -16,8 +16,8 @@ func CountItems(collection streams.Document, options ...Option) (count int, err 
 		return 0, nil
 	}
 
-	// RULE: A panic is an error, and never a count. Reporting it as zero items would tell
-	// the caller that the collection is empty.
+	// RULE: A panic or a failed load is an error, and not a count. Reporting it as
+	// zero items, or as the items read before it, would misstate the collection.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			count = 0
@@ -26,7 +26,11 @@ func CountItems(collection streams.Document, options ...Option) (count int, err 
 	}()
 
 	// If this is not already a "map" then load the complete document.
-	collection = collection.LoadLink()
+	collection, err = loadPage(collection)
+
+	if err != nil {
+		return 0, derp.Wrap(err, location, "Loading collection")
+	}
 
 	// If the collection already reports the `TotalItems` count, then just use that.
 	// This is the best case scenario.
@@ -38,18 +42,14 @@ func CountItems(collection streams.Document, options ...Option) (count int, err 
 	var result int
 
 	// Retrieve each page in the collection and count the number of items it contains.
-	for page := range RangePages(collection, options...) {
+	// An empty page is counted too, because a Mastodon first page is empty, with items after it.
+	countPage := func(page streams.Document) bool {
+		result += page.Items().Len()
+		return true
+	}
 
-		// Get the number of items in this page
-		pageCount := page.Items().Len()
-
-		// If this page is empty, then we don't need to load any more pages
-		if pageCount == 0 {
-			break
-		}
-
-		// Increment the total count
-		result += pageCount
+	if err := rangePages(collection, countPage, newRangeConfig(options...)); err != nil {
+		return 0, derp.Wrap(err, location, "Loading page", collection.ID())
 	}
 
 	// Return the number of items found

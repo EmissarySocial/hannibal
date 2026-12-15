@@ -24,7 +24,7 @@ for document := range collections.RangeDocuments(outbox) {
 - **`RangeDocuments(collection)`** — an iterator over every document in the collection, following pagination. This is the one you'll usually want.
 - **`RangePages(collection)`** — an iterator over each *page* of a paged collection, rather than the individual documents.
 - **`RangeDocumentsBefore(iterator, beforeUnix)`** — wraps a document iterator, and yields only the documents published at or before a Unix timestamp. It is a filter by date, not a count.
-- **`CountItems(collection)`** — returns the total number of items, walking every page if the collection does not report a `totalItems` count directly.
+- **`CountItems(collection)`** — returns the total number of items, walking every page if the collection does not report a `totalItems` count directly. A collection or page that does not load is an error; the iterators instead stop quietly at it.
 
 ## Limiting Traversal
 
@@ -46,7 +46,7 @@ for document := range collections.RangeDocuments(outbox) {
 }
 ```
 
-`RangeDocumentsBefore` filters by date instead. Its second argument is a Unix timestamp in seconds, and it yields the documents whose `published` time is at or before that moment. A timestamp of zero or less yields everything, and a nil iterator yields nothing.
+`RangeDocumentsBefore` filters by date instead. Its second argument is a Unix timestamp in seconds, and it yields the documents whose `published` time is at or before that moment, skipping any with no `published` time. A timestamp of zero or less yields everything, and a nil iterator yields nothing.
 
 ```go
 // Skip everything published in the last week
