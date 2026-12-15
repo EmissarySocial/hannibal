@@ -180,3 +180,31 @@ func TestNewValue_NamedScalars(t *testing.T) {
 	pointer := &text
 	check("**string", &pointer, Nil{})
 }
+
+// TestNewValue_NamedMapWritesThrough confirms that a named map[string]any is wrapped without a
+// copy, so a write through a sub-value reaches the map, as it does for a plain map
+func TestNewValue_NamedMapWritesThrough(t *testing.T) {
+
+	// A named map is the same map, not a copy
+	named := namedMap{"id": "https://example.com/1"}
+	result := NewValue(named)
+	require.IsType(t, Map{}, result)
+
+	result.Set("name", "changed")
+	require.Equal(t, "changed", named["name"], "a named map")
+
+	// A named map inside a plain one is written through a sub-value
+	inner := namedMap{"id": "https://example.com/1"}
+	NewValue(map[string]any{"object": inner}).Get("object").Set("name", "changed")
+	require.Equal(t, "changed", inner["name"], "a named map inside a map")
+
+	// A plain map behaves the same way
+	plain := map[string]any{"id": "https://example.com/1"}
+	NewValue(map[string]any{"object": plain}).Get("object").Set("name", "changed")
+	require.Equal(t, "changed", plain["name"], "a plain map inside a map")
+
+	// A nil named map is still a Map, and can be set
+	var empty namedMap
+	require.IsType(t, Map{}, NewValue(empty))
+	require.Equal(t, "value", NewValue(empty).Set("key", "value").Get("key").Raw())
+}

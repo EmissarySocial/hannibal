@@ -162,6 +162,13 @@ func NewValue(value any) Value {
 
 	// More checks for wayward values (like primitive.A)
 
+	// RULE: A named map[string]any (like primitive.M) is converted, not copied, so writes reach it
+	if reflected.Type().ConvertibleTo(reflect.TypeFor[map[string]any]()) {
+		if converted, ok := reflected.Convert(reflect.TypeFor[map[string]any]()).Interface().(map[string]any); ok {
+			return Map(converted)
+		}
+	}
+
 	if convert.IsMap(value) {
 		return Map(convert.MapOfAny(value))
 	}
