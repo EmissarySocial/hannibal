@@ -103,11 +103,11 @@ func (policy InteractionPolicy) CanInteract(permission string, request Interacti
 	}
 
 	// Public is the least specific entry
-	if slices.ContainsFunc(automatic, isPublicIRI) {
+	if slices.ContainsFunc(automatic, IsPublicIRI) {
 		return InteractionAllowed
 	}
 
-	if slices.ContainsFunc(manual, isPublicIRI) {
+	if slices.ContainsFunc(manual, IsPublicIRI) {
 		return InteractionNeedsApproval
 	}
 
@@ -276,8 +276,8 @@ func (policy InteractionPolicy) Map() mapof.Any {
 	return policy.value
 }
 
-// isPublicIRI returns TRUE if the IRI is any form of the ActivityStreams Public collection
-func isPublicIRI(id string) bool {
+// IsPublicIRI returns TRUE if the IRI is any form of the ActivityStreams Public collection
+func IsPublicIRI(id string) bool {
 
 	switch id {
 	case vocab.NamespaceActivityStreamsPublic, vocab.NamespaceASPublic, vocab.NamespacePublic:

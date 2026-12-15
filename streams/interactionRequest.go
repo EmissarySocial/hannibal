@@ -31,7 +31,7 @@ func (request InteractionRequest) isMemberOfAny(ids sliceof.String) bool {
 	for _, id := range ids {
 
 		// RULE: Ask only about IRIs that might be collections, because each answer costs the caller a lookup
-		if isPublicIRI(id) || (id == request.ActorID) || (id == request.AuthorID) {
+		if IsPublicIRI(id) || (id == request.ActorID) || (id == request.AuthorID) {
 			continue
 		}
 

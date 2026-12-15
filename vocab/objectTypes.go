@@ -56,6 +56,10 @@ const ObjectTypeTombstone = "Tombstone"
 // https://www.w3.org/TR/activitystreams-vocabulary/#dfn-video
 const ObjectTypeVideo = "Video"
 
+// ObjectTypeChatMessage is the "ChatMessage" object type, which Pleroma and Lemmy have used
+// for a private message. It is not part of the ActivityStreams vocabulary.
+const ObjectTypeChatMessage = "ChatMessage"
+
 /******************************************
  * End-to-End Encryption (MLS) Vocabulary
  ******************************************/
