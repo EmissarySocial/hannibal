@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/benpate/derp"
+	"github.com/benpate/hannibal"
 	"github.com/benpate/hannibal/streams"
 	"github.com/benpate/hannibal/validator"
 	"github.com/benpate/hannibal/vocab"
@@ -210,3 +211,96 @@ func activityDoc(activityType string, objectType string) streams.Document {
 		},
 	})
 }
+
+// TestRouter_Handle_ImplicitCreate_Actor confirms that the implicit Create names the actor the
+// bare object names, and not the ID that the actor's own document claims.
+func TestRouter_Handle_ImplicitCreate_Actor(t *testing.T) {
+
+	const sender = "https://sender.com/actor"
+	const claimed = "https://other.com/actor"
+
+	client := &claimingClient{claimedID: claimed}
+
+	bareObject := streams.NewDocument(map[string]any{
+		vocab.PropertyID:    "https://sender.com/note/1",
+		vocab.PropertyType:  vocab.ObjectTypeNote,
+		vocab.PropertyActor: sender,
+	}, streams.WithClient(client))
+
+	var received streams.Document
+
+	router := New[*capture]()
+	router.Add(vocab.ActivityTypeCreate, vocab.Any, func(_ *capture, activity streams.Document) error {
+		received = activity
+		return nil
+	})
+
+	require.NoError(t, router.Handle(&capture{}, bareObject))
+	assert.Equal(t, sender, received.ActorID())
+	assert.Zero(t, client.loads, "naming the actor must not load its document")
+}
+
+// TestRouter_Handle_ImplicitCreate_Clone confirms that the implicit Create can be copied, which
+// stripping its blind recipients depends on.
+func TestRouter_Handle_ImplicitCreate_Clone(t *testing.T) {
+
+	bareObject := streams.NewDocument(map[string]any{
+		vocab.AtContext:     vocab.ContextTypeActivityStreams,
+		vocab.PropertyID:    "https://example.com/note/1",
+		vocab.PropertyType:  vocab.ObjectTypeNote,
+		vocab.PropertyActor: "https://example.com/actor",
+	})
+
+	var received streams.Document
+
+	router := New[*capture]()
+	router.Add(vocab.ActivityTypeCreate, vocab.Any, func(_ *capture, activity streams.Document) error {
+		received = activity
+		return nil
+	})
+
+	require.NoError(t, router.Handle(&capture{}, bareObject))
+
+	stripped, err := hannibal.StripBlindRecipients(received.Map())
+	require.NoError(t, err)
+	assert.Equal(t, vocab.ContextTypeActivityStreams, stripped[vocab.AtContext])
+}
+
+// TestRouter_Handle_ObjectBeforeActivityWildcard confirms that a route for any activity on one
+// object type is tried before a route for one activity on any object type.
+func TestRouter_Handle_ObjectBeforeActivityWildcard(t *testing.T) {
+
+	router := New[*capture]()
+	router.Add(vocab.ActivityTypeCreate, vocab.Any, handler("create-any"))
+	router.Add(vocab.Any, vocab.ObjectTypeNote, handler("any-note"))
+
+	context := &capture{}
+	require.NoError(t, router.Handle(context, activityDoc(vocab.ActivityTypeCreate, vocab.ObjectTypeNote)))
+	assert.Equal(t, "any-note", context.hit)
+}
+
+// claimingClient is a streams.Client that answers every load with an actor whose ID is
+// `claimedID`, whatever URL was asked for, and counts the loads.
+type claimingClient struct {
+	claimedID string
+	loads     int
+}
+
+// Load returns an actor document that claims `claimedID` as its own
+func (client *claimingClient) Load(string, ...any) (streams.Document, error) {
+	client.loads++
+
+	return streams.NewDocument(map[string]any{
+		vocab.PropertyID:   client.claimedID,
+		vocab.PropertyType: vocab.ActorTypePerson,
+	}), nil
+}
+
+// Save does not store the document
+func (client *claimingClient) Save(streams.Document) error { return nil }
+
+// Delete does not remove a document
+func (client *claimingClient) Delete(string) error { return nil }
+
+// SetRootClient ignores the root client
+func (client *claimingClient) SetRootClient(streams.Client) {}

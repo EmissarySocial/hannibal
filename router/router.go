@@ -26,17 +26,8 @@ func New[T any]() Router[T] {
 	return result
 }
 
-// Add puts a new route to the router.  You can use "*" as a wildcard for
-// either the activityType or objectType. The Handler method tries to match
-// handlers from most specific to least specific.
-// activity/object
-// activity/*
-// */object
-// */*
-//
-// For performance reasons, this function is not thread-safe.
-// So, you should add all routes before starting the server, for
-// instance, in your app's `init` functions.
+// Add registers a handler for an activity type and an object type; either may be "*". Handle tries
+// activity/object, */object, activity/*, then */*. Add every route before serving: it is not thread-safe.
 func (router *Router[T]) Add(activityType string, objectType string, routeHandler RouteHandler[T]) {
 
 	// RULE: A nil Router has nowhere to keep the route
@@ -90,10 +81,12 @@ func (router *Router[T]) Handle(context T, activity streams.Document) error {
 	// an implicit "Create" activity before routing.
 	if activity.IsObject() {
 
+		// RULE: The actor is the ID the object names, which is what the validators checked.
+		// The ID inside the actor's own document is that server's claim, and is not used.
 		newValue := property.Map{
-			vocab.AtContext:      activity.AtContext(),
+			vocab.AtContext:      activity.AtContext().Value(),
 			vocab.PropertyID:     activity.ID(),
-			vocab.PropertyActor:  activity.Actor().ID(),
+			vocab.PropertyActor:  activity.ActorID(),
 			vocab.PropertyType:   vocab.ActivityTypeCreate,
 			vocab.PropertyObject: activity.Value(),
 		}
