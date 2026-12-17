@@ -9,6 +9,10 @@ const ResultValid Result = "VALID"
 // ResultInvalid indicates that the current Validator can say with certainty that the HTTP request is invalid
 const ResultInvalid Result = "INVALID"
 
+// ResultAccepted indicates that the current Validator has taken the HTTP request for later work,
+// so the router stops and the application answers 202 Accepted without handling it
+const ResultAccepted Result = "ACCEPTED"
+
 // ResultUnknown indicates that the current Validator cannot say that the HTTP request is valid or invalid
 const ResultUnknown Result = "UNKNOWN"
 

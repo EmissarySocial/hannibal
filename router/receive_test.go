@@ -38,7 +38,7 @@ X-Forwarded-Proto: https
 	req, err := http.ReadRequest(bufio.NewReader(httpReader))
 	require.Nil(t, err)
 
-	document, err := ReceiveRequest(req, client)
+	document, _, err := ReceiveRequest(req, client)
 	require.Nil(t, err)
 
 	t.Log(document.Value())

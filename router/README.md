@@ -28,9 +28,15 @@ activityRouter.Add(vocab.Any, vocab.Any, func(context CustomContextType, activit
 myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 
 	// Parse and validate the inbound activity (verifies the HTTP Signature, etc.)
-	activity, err := router.ReceiveRequest(r, myClient)
+	activity, status, err := router.ReceiveRequest(r, myClient)
 	if err != nil {
 		// handle the error however you like
+		return
+	}
+
+	// A validator took the activity for later work, so answer now and handle nothing
+	if status == router.StatusAccepted {
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 
@@ -56,6 +62,14 @@ myAppRouter.POST("/my/inbox", func(w http.ResponseWriter, r *http.Request) {
 - `WithPublicKeyFinder(...)` — supply the key finder used to verify signatures.
 - `WithMaxBodySize(bytes)` — cap the request body size.
 
+It returns the activity, a status, and an error:
+
+- **`StatusContinue`** — the activity is valid, and your application handles it.
+- **`StatusAccepted`** — a validator returned `ResultAccepted` because it took the activity for later work, such as a queue. The Document is empty. Answer 202 Accepted and handle nothing.
+- On an error, the Document and the status are both empty.
+
+`ReceiveAndHandle` routes only a `StatusContinue` activity, and returns nil for a `StatusAccepted` one.
+
 A nil option is skipped. A nil validator in the chain, including a typed nil pointer such as `(*validator.MatchActor)(nil)`, refuses every request with a 500, because a chain that skipped it would be weaker than the one its author wrote. A nil `*validator.HTTPSig` is the exception: it reads as the default `HTTPSig` validator.
 
 The activity must be a JSON object. A body that is a string, a list, or any other JSON value answers a 400, and so does a body that is not JSON. A body over the size limit answers a 413, and an activity that no validator accepts answers a 401.
@@ -74,4 +88,4 @@ if signature.ActorID() == activity.ActorID() {
 }
 ```
 
-`ReceiveSigned` takes the same options, and requires one of them to name a key finder: `WithPublicKeyFinder`, or an `HTTPSig` validator built with one. The default finder reads a key from the activity's actor, who is not the signer here, so without a finder of your own it answers a 500. It returns the activity with the verified HTTP signature that delivered it, and refuses an unsigned request, and one whose key cannot be found. The signature says who delivered the activity and nothing about who wrote it, so a forwarded activity is unproven until its author is verified another way, such as an integrity proof ([proof](../proof/)) or a fetch from its origin.
+`ReceiveSigned` takes the same options, and requires one of them to name a key finder: `WithPublicKeyFinder`, or an `HTTPSig` validator built with one. The default finder reads a key from the activity's actor, who is not the signer here, so without a finder of your own it answers a 500. `ResultAccepted` from a validator ahead of the signature is not an answer here, because only a signature is. It returns the activity with the verified HTTP signature that delivered it, and refuses an unsigned request, and one whose key cannot be found. The signature says who delivered the activity and nothing about who wrote it, so a forwarded activity is unproven until its author is verified another way, such as an integrity proof ([proof](../proof/)) or a fetch from its origin.
