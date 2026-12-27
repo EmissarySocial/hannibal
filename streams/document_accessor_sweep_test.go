@@ -145,7 +145,7 @@ func TestDocument_AccessorSweep_Numbers(t *testing.T) {
 }
 
 // TestDocument_UsernameOrID confirms UsernameOrID builds a fediverse handle when
-// a username is present, and falls back to the id otherwise.
+// a username is present, and falls back to the url, then the id, otherwise.
 func TestDocument_UsernameOrID(t *testing.T) {
 
 	withName := NewDocument(map[string]any{
@@ -154,7 +154,35 @@ func TestDocument_UsernameOrID(t *testing.T) {
 	})
 	assert.Equal(t, "@alice@example.com", withName.UsernameOrID())
 
-	// No username -> falls back to the raw id.
+	// A username wins over a url
+	withBoth := NewDocument(map[string]any{
+		vocab.PropertyID:                "https://example.com/users/alice",
+		vocab.PropertyPreferredUsername: "alice",
+		vocab.PropertyURL:               "https://example.com/@alice",
+	})
+	assert.Equal(t, "@alice@example.com", withBoth.UsernameOrID())
+
+	// No username -> falls back to the url, such as a feed's website
+	urlOnly := NewDocument(map[string]any{
+		vocab.PropertyID:  "https://feed.example/rss.xml",
+		vocab.PropertyURL: "https://www.example.com/",
+	})
+	assert.Equal(t, "https://www.example.com/", urlOnly.UsernameOrID())
+
+	// A url given as a list of Links reads its text/html Link
+	linkList := NewDocument(map[string]any{
+		vocab.PropertyID: "https://example.com/users/carol",
+		vocab.PropertyURL: []any{
+			map[string]any{vocab.PropertyType: "Link", vocab.PropertyHref: "https://example.com/carol.json", vocab.PropertyMediaType: "application/json"},
+			map[string]any{vocab.PropertyType: "Link", vocab.PropertyHref: "https://example.com/@carol", vocab.PropertyMediaType: "text/html"},
+		},
+	})
+	assert.Equal(t, "https://example.com/@carol", linkList.UsernameOrID())
+
+	// No username and no url -> falls back to the raw id.
 	idOnly := NewDocument(map[string]any{vocab.PropertyID: "https://example.com/users/bob"})
 	assert.Equal(t, "https://example.com/users/bob", idOnly.UsernameOrID())
+
+	// An empty document has nothing to name
+	assert.Equal(t, "", NewDocument(map[string]any{}).UsernameOrID())
 }

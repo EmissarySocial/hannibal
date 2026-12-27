@@ -73,12 +73,16 @@ func (document Document) Featured() Document {
 	return document.Get(vocab.PropertyFeatured)
 }
 
-// UsernameOrID returns the username of the document, if it exists, or the ID of the document if it does not.
+// UsernameOrID returns how a person sees the document addressed: its @username@host handle,
+// else its URL, else its ID.
 func (document Document) UsernameOrID() string {
+
 	if username := document.PreferredUsername(); username != "" {
 		return "@" + username + "@" + uri.Hostname(document.ID())
 	}
-	return document.ID()
+
+	// An actor with no handle, such as an RSS feed, is best named by the page it calls home
+	return document.URLOrID()
 }
 
 // Endpoints returns the document's Endpoints property.
