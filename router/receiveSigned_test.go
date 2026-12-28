@@ -63,7 +63,7 @@ func TestReceiveSigned_SignerIsNotTheActor(t *testing.T) {
 	// The same delivery does not pass the funnel that binds the signer to the actor
 	request, keyFinder = signedActivity(t, relayActorID, forwardedCreate)
 
-	refused, err := ReceiveRequest(request, streams.NewNilClient(), WithPublicKeyFinder(keyFinder))
+	refused, _, err := ReceiveRequest(request, streams.NewNilClient(), WithPublicKeyFinder(keyFinder))
 	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
 	require.True(t, refused.IsNil())
 }

@@ -1,6 +1,6 @@
 # Hannibal / validator
 
-Validator provides pluggable checks that confirm an inbound ActivityPub activity is authentic before the [router](../router) hands it to your application. The router runs a chain of validators; each one returns a `Result` of `ResultValid`, `ResultInvalid`, or `ResultUnknown`.
+Validator provides pluggable checks that confirm an inbound ActivityPub activity is authentic before the [router](../router) hands it to your application. The router runs a chain of validators; each one returns a `Result` of `ResultValid`, `ResultAccepted`, `ResultInvalid`, or `ResultUnknown`.
 
 ```go
 // Build a chain of validators (this is what router uses by default)
@@ -12,11 +12,12 @@ validators := []router.Validator{
 
 ## Results
 
-A validator returns one of three results, and the router walks the chain accordingly:
+A validator returns one of these results, and the router walks the chain accordingly:
 
 - **`ResultValid`** — the activity is authentic; stop and accept it.
+- **`ResultAccepted`** — the validator has taken the activity for later work, such as a queue; stop, and have the application answer 202 Accepted without handling it. The validator must not trust the activity: it was not verified, so the later work proves what it needs on its own. `ReceiveSigned` ignores this result.
 - **`ResultInvalid`** — the activity is forged or malformed; stop and reject it.
-- **`ResultUnknown`** — this validator can't decide; continue to the next validator. If every validator returns `ResultUnknown`, validation fails closed.
+- **`ResultUnknown`** — this validator can't decide; continue to the next validator. If every validator returns `ResultUnknown`, validation fails closed. `ResultError` is read the same way.
 
 ## Included Validators
 

@@ -18,8 +18,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// ReceiveRequest reads an incoming HTTP request and returns a parsed and validated ActivityPub activity
-func ReceiveRequest(request *http.Request, client streams.Client, options ...Option) (activity streams.Document, err error) {
+// StatusContinue means that ReceiveRequest validated the activity, and the caller handles it
+const StatusContinue = "CONTINUE"
+
+// StatusAccepted means that a validator took the activity for later work, so the caller answers
+// 202 Accepted and does not handle it
+const StatusAccepted = "ACCEPTED"
+
+// ReceiveRequest reads an incoming HTTP request and returns a parsed and validated ActivityPub
+// activity, with StatusContinue or StatusAccepted. On error, the Document and status are empty.
+func ReceiveRequest(request *http.Request, client streams.Client, options ...Option) (streams.Document, string, error) {
 
 	const location = "hannibal.router.ReceiveRequest"
 
@@ -27,23 +35,29 @@ func ReceiveRequest(request *http.Request, client streams.Client, options ...Opt
 
 	// RULE: A nil validator is a broken chain, so the request is refused rather than skipping it
 	if hasNilValidator(config.Validators) {
-		return streams.NilDocument(), derp.Internal(location, "Validator chain must not contain a nil validator")
+		return streams.Document{}, "", derp.Internal(location, "Validator chain must not contain a nil validator")
 	}
 
-	activity, err = readActivity(request, client, config)
+	activity, err := readActivity(request, client, config)
 
 	if err != nil {
-		return streams.NilDocument(), derp.Wrap(err, location, "Reading activity")
+		return streams.Document{}, "", derp.Wrap(err, location, "Reading activity")
 	}
 
 	// Validate the activity using injected Validators
-	if isValid := validateRequest(request, &activity, config.Validators); !isValid {
-		log.Trace().Msg("Hannibal Router: Received activity is not valid")
-		return streams.NilDocument(), derp.Unauthorized(location, "Cannot validate received activity", activity.ID(), activity.ActorID())
-	}
+	switch validateRequest(request, &activity, config.Validators) {
+
+	// A validator has taken the activity, so the caller gets nothing to handle
+	case validator.ResultAccepted:
+		return streams.Document{}, StatusAccepted, nil
 
 	// Return the parsed activity to the caller (vöïlä!)
-	return activity, nil
+	case validator.ResultValid:
+		return activity, StatusContinue, nil
+	}
+
+	log.Trace().Msg("Hannibal Router: Received activity is not valid")
+	return streams.Document{}, "", derp.Unauthorized(location, "Cannot validate received activity", activity.ID(), activity.ActorID())
 }
 
 // ReceiveSigned reads an incoming HTTP request and returns its activity with the HTTP signature
@@ -140,25 +154,22 @@ func readActivity(request *http.Request, client streams.Client, config ReceiveCo
 	return activity, nil
 }
 
-// validateRequest runs the validator chain, and returns TRUE only when one validator accepts
-// the request before any refuses it
-func validateRequest(request *http.Request, document *streams.Document, validators []Validator) bool {
+// validateRequest runs the validator chain, and returns the first ResultValid, ResultAccepted, or
+// ResultInvalid. A chain in which no validator decides returns ResultInvalid.
+func validateRequest(request *http.Request, document *streams.Document, validators []Validator) validator.Result {
 
 	// Run each validator
 	for _, v := range validators {
 
 		// RULE: A nil validator cannot be asked, so the chain fails closed
 		if isNilValidator(v) {
-			return false
+			return validator.ResultInvalid
 		}
 
-		switch v.Validate(request, document) {
+		switch result := v.Validate(request, document); result {
 
-		case validator.ResultInvalid:
-			return false
-
-		case validator.ResultValid:
-			return true
+		case validator.ResultInvalid, validator.ResultValid, validator.ResultAccepted:
+			return result
 
 		}
 
@@ -167,7 +178,7 @@ func validateRequest(request *http.Request, document *streams.Document, validato
 	}
 
 	// If no validators can actually validate the document, then validation fails
-	return false
+	return validator.ResultInvalid
 }
 
 // missingKeyFinder returns TRUE if the chain's HTTPSig validator has no key finder of its own
@@ -201,7 +212,7 @@ func verifySignature(request *http.Request, activity *streams.Document, validato
 		}
 
 		// RULE: A validator ahead of it may refuse the request, but cannot stand in for a
-		// signature, so its ResultValid is not an answer here
+		// signature, so its ResultValid or ResultAccepted is not an answer here
 		if item.Validate(request, activity) == validator.ResultInvalid {
 			return sigs.Signature{}, false
 		}

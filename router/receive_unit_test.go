@@ -41,14 +41,14 @@ const followActivityJSON = `{
  ******************************************/
 
 // TestValidateRequest confirms the short-circuit semantics of the validator
-// chain: the first Valid/Invalid result decides, Unknown continues, and an empty
-// or all-Unknown chain fails closed.
+// chain: the first Valid/Accepted/Invalid result decides, Unknown continues, and
+// an empty or all-Unknown chain fails closed.
 func TestValidateRequest(t *testing.T) {
 
 	request := newActivityRequest(followActivityJSON)
 	document := streams.NewDocument(map[string]any{})
 
-	check := func(name string, validators []Validator, expected bool) {
+	check := func(name string, validators []Validator, expected validator.Result) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, expected, validateRequest(request, &document, validators))
 		})
@@ -57,28 +57,40 @@ func TestValidateRequest(t *testing.T) {
 	valid := stubValidator{validator.ResultValid}
 	invalid := stubValidator{validator.ResultInvalid}
 	unknown := stubValidator{validator.ResultUnknown}
+	accepted := stubValidator{validator.ResultAccepted}
+	failed := stubValidator{validator.ResultError}
 
 	// A single Valid result passes.
-	check("single valid", []Validator{valid}, true)
+	check("single valid", []Validator{valid}, validator.ResultValid)
 
 	// A single Invalid result fails.
-	check("single invalid", []Validator{invalid}, false)
+	check("single invalid", []Validator{invalid}, validator.ResultInvalid)
 
 	// Unknown then Valid -> passes (Unknown continues the chain).
-	check("unknown then valid", []Validator{unknown, valid}, true)
+	check("unknown then valid", []Validator{unknown, valid}, validator.ResultValid)
 
 	// Unknown then Invalid -> fails.
-	check("unknown then invalid", []Validator{unknown, invalid}, false)
+	check("unknown then invalid", []Validator{unknown, invalid}, validator.ResultInvalid)
 
 	// Invalid wins even if a later validator would say Valid (first decisive
 	// result short-circuits).
-	check("invalid before valid", []Validator{invalid, valid}, false)
+	check("invalid before valid", []Validator{invalid, valid}, validator.ResultInvalid)
+
+	// Accepted decides, so a later validator is not asked
+	check("accepted", []Validator{accepted}, validator.ResultAccepted)
+	check("unknown then accepted", []Validator{unknown, accepted}, validator.ResultAccepted)
+	check("accepted before invalid", []Validator{accepted, invalid}, validator.ResultAccepted)
+	check("invalid before accepted", []Validator{invalid, accepted}, validator.ResultInvalid)
+	check("valid before accepted", []Validator{valid, accepted}, validator.ResultValid)
+
+	// An Error result decides nothing, as before
+	check("error then valid", []Validator{failed, valid}, validator.ResultValid)
 
 	// An all-Unknown chain fails closed.
-	check("all unknown", []Validator{unknown, unknown}, false)
+	check("all unknown", []Validator{unknown, unknown}, validator.ResultInvalid)
 
 	// An empty validator chain fails closed -- nothing could vouch for it.
-	check("empty chain", []Validator{}, false)
+	check("empty chain", []Validator{}, validator.ResultInvalid)
 }
 
 /******************************************
@@ -92,12 +104,47 @@ func TestReceiveRequest_Valid(t *testing.T) {
 	request := newActivityRequest(followActivityJSON)
 	client := streams.NewDefaultClient()
 
-	activity, err := ReceiveRequest(request, client,
+	activity, _, err := ReceiveRequest(request, client,
 		WithValidators(stubValidator{validator.ResultValid}))
 
 	require.NoError(t, err)
 	assert.Equal(t, vocab.ActivityTypeFollow, activity.Type())
 	assert.Equal(t, "https://example.com/activities/1", activity.ID())
+}
+
+// TestReceiveRequest_Statuses confirms the status that each outcome returns, and that an
+// accepted or refused activity returns an empty Document
+func TestReceiveRequest_Statuses(t *testing.T) {
+
+	client := streams.NewDefaultClient()
+
+	t.Run("valid", func(t *testing.T) {
+		activity, status, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(stubValidator{validator.ResultValid}))
+		require.NoError(t, err)
+		require.Equal(t, StatusContinue, status)
+		require.Equal(t, vocab.ActivityTypeFollow, activity.Type())
+	})
+
+	t.Run("accepted", func(t *testing.T) {
+		activity, status, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(stubValidator{validator.ResultAccepted}))
+		require.NoError(t, err)
+		require.Equal(t, StatusAccepted, status)
+		require.True(t, activity.IsNil(), "an accepted activity is not handed to the caller")
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		activity, status, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(stubValidator{validator.ResultInvalid}))
+		require.True(t, derp.IsUnauthorized(err))
+		require.Empty(t, status)
+		require.True(t, activity.IsNil())
+	})
+
+	t.Run("bad body", func(t *testing.T) {
+		activity, status, err := ReceiveRequest(newActivityRequest(`not json`), client, WithValidators(stubValidator{validator.ResultValid}))
+		require.Error(t, err)
+		require.Empty(t, status)
+		require.True(t, activity.IsNil())
+	})
 }
 
 // TestReceiveRequest_Rejected confirms a request that fails validation is
@@ -107,7 +154,7 @@ func TestReceiveRequest_Rejected(t *testing.T) {
 	request := newActivityRequest(followActivityJSON)
 	client := streams.NewDefaultClient()
 
-	activity, err := ReceiveRequest(request, client,
+	activity, _, err := ReceiveRequest(request, client,
 		WithValidators(stubValidator{validator.ResultInvalid}))
 
 	require.Error(t, err)
@@ -124,7 +171,7 @@ func TestReceiveRequest_BadJSON(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			request := newActivityRequest(body)
 
-			_, err := ReceiveRequest(request, client,
+			_, _, err := ReceiveRequest(request, client,
 				WithValidators(stubValidator{validator.ResultValid}))
 
 			require.Error(t, err)
@@ -157,7 +204,7 @@ func TestReceiveRequest_NotAnObject(t *testing.T) {
 			client := &countingClient{}
 
 			// The default chain, whose DeletedObject validator reads the activity
-			activity, err := ReceiveRequest(newActivityRequest(body), client)
+			activity, _, err := ReceiveRequest(newActivityRequest(body), client)
 
 			require.Equal(t, http.StatusBadRequest, derp.ErrorCode(err))
 			require.True(t, activity.IsNil())
@@ -170,7 +217,7 @@ func TestReceiveRequest_NotAnObject(t *testing.T) {
 // mistake, and answers 413
 func TestReceiveRequest_BodyTooLarge(t *testing.T) {
 
-	activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), streams.NewNilClient(),
+	activity, _, err := ReceiveRequest(newActivityRequest(followActivityJSON), streams.NewNilClient(),
 		WithValidators(stubValidator{validator.ResultValid}), WithMaxBodySize(16))
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, derp.ErrorCode(err))
@@ -183,7 +230,7 @@ func TestReceiveRequest_UnauthorizedNamesTheActivity(t *testing.T) {
 
 	const body = `{"id":"https://example.com/activities/1","type":"Create","actor":"https://example.com/users/alice","bto":["https://example.com/users/SECRET-BTO"],"object":{"type":"Note","content":"BODY-MARKER"}}`
 
-	_, err := ReceiveRequest(newActivityRequest(body), streams.NewNilClient(),
+	_, _, err := ReceiveRequest(newActivityRequest(body), streams.NewNilClient(),
 		WithValidators(stubValidator{validator.ResultInvalid}))
 
 	require.Equal(t, http.StatusUnauthorized, derp.ErrorCode(err))
@@ -214,6 +261,30 @@ func TestReceiveAndHandle(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "follow", context.hit)
+}
+
+// TestReceiveAndHandle_Accepted confirms that an activity a validator took is not routed
+func TestReceiveAndHandle_Accepted(t *testing.T) {
+
+	router := New[*capture]()
+	router.Add(vocab.Any, vocab.Any, handler("any"))
+
+	context := &capture{}
+	err := router.ReceiveAndHandle(context, newActivityRequest(followActivityJSON), streams.NewDefaultClient(),
+		WithValidators(stubValidator{validator.ResultAccepted}))
+
+	require.NoError(t, err)
+	require.Empty(t, context.hit, "an accepted activity belongs to the validator that took it")
+}
+
+// TestReceiveSigned_AcceptedIsNotASignature confirms that a validator's ResultAccepted cannot
+// stand in for a signature on the path that requires one
+func TestReceiveSigned_AcceptedIsNotASignature(t *testing.T) {
+
+	_, _, err := ReceiveSigned(newActivityRequest(followActivityJSON), streams.NewDefaultClient(),
+		WithValidators(stubValidator{validator.ResultAccepted}, validator.NewHTTPSig(signatureNotNeeded)))
+
+	require.True(t, derp.IsUnauthorized(err))
 }
 
 // TestReceiveAndHandle_HandlerError confirms an error from the matched handler
@@ -265,7 +336,7 @@ func TestReceive_NilOption(t *testing.T) {
 	client := streams.NewDefaultClient()
 	valid := WithValidators(stubValidator{validator.ResultValid})
 
-	activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, nil, valid, nil)
+	activity, _, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, nil, valid, nil)
 	require.NoError(t, err)
 	require.Equal(t, vocab.ActivityTypeFollow, activity.Type())
 
@@ -304,7 +375,7 @@ func TestReceive_NilValidator(t *testing.T) {
 
 			client := streams.NewDefaultClient()
 
-			activity, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(chain...))
+			activity, _, err := ReceiveRequest(newActivityRequest(followActivityJSON), client, WithValidators(chain...))
 			require.True(t, derp.IsInternal(err), "ReceiveRequest")
 			require.True(t, activity.IsNil())
 
@@ -330,8 +401,8 @@ func TestValidationChain_NilValidator(t *testing.T) {
 	request := newActivityRequest(followActivityJSON)
 	document := streams.NewDocument(map[string]any{})
 
-	require.False(t, validateRequest(request, &document, []Validator{nil}))
-	require.False(t, validateRequest(request, &document, []Validator{(*validator.MatchActor)(nil)}))
+	require.Equal(t, validator.ResultInvalid, validateRequest(request, &document, []Validator{nil}))
+	require.Equal(t, validator.ResultInvalid, validateRequest(request, &document, []Validator{(*validator.MatchActor)(nil)}))
 
 	_, isSigned := verifySignature(request, &document, []Validator{nil, validator.NewHTTPSig(signatureNotNeeded)})
 	require.False(t, isSigned)

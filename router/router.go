@@ -50,10 +50,15 @@ func (router *Router[T]) ReceiveAndHandle(context T, request *http.Request, clie
 	const location = "hannibal.router.ReceiveAndHandle"
 
 	// Receive the activity from the request (with optional options)
-	activity, err := ReceiveRequest(request, client, options...)
+	activity, status, err := ReceiveRequest(request, client, options...)
 
 	if err != nil {
 		return derp.Wrap(err, location, "Unable to receive ActivityPub request")
+	}
+
+	// A validator took the activity for later work, so there is nothing to route
+	if status == StatusAccepted {
+		return nil
 	}
 
 	// Route the activity to the appropriate handlers (based on activityType and objectType)

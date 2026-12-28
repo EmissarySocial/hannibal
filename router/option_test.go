@@ -107,7 +107,7 @@ func TestWithPublicKeyFinder_AnyOrder(t *testing.T) {
 	// The custom chain is installed AFTER the key finder is named
 	request, keyFinder := signedActivity(t, actorID, body)
 
-	_, err := ReceiveRequest(request, actorClient{actorID: actorID},
+	_, _, err := ReceiveRequest(request, actorClient{actorID: actorID},
 		WithPublicKeyFinder(keyFinder),
 		WithValidators(validator.NewHTTPSig(failing)),
 	)
@@ -117,7 +117,7 @@ func TestWithPublicKeyFinder_AnyOrder(t *testing.T) {
 	// a request that verified above must now fail.
 	request, keyFinder = signedActivity(t, actorID, body)
 
-	_, err = ReceiveRequest(request, actorClient{actorID: actorID},
+	_, _, err = ReceiveRequest(request, actorClient{actorID: actorID},
 		WithValidators(validator.NewHTTPSig(failing, sigs.VerifierSignatureHashes())),
 		WithPublicKeyFinder(keyFinder),
 	)
@@ -158,10 +158,10 @@ func TestWithMaxBodySize_ReachesTheVerifier(t *testing.T) {
 		WithValidators(validator.NewHTTPSig(nil, sigs.VerifierFields(sigs.FieldRequestTarget, sigs.FieldHost, sigs.FieldDate))),
 	}
 
-	_, err = ReceiveRequest(newRequest(), actorClient{actorID: actorID}, append(options, WithMaxBodySize(2<<20))...)
+	_, _, err = ReceiveRequest(newRequest(), actorClient{actorID: actorID}, append(options, WithMaxBodySize(2<<20))...)
 	require.NoError(t, err)
 
-	_, err = ReceiveRequest(newRequest(), actorClient{actorID: actorID}, options...)
+	_, _, err = ReceiveRequest(newRequest(), actorClient{actorID: actorID}, options...)
 	require.Error(t, err, "the default limit still applies")
 }
 
@@ -184,7 +184,7 @@ func TestHTTPSigPointer(t *testing.T) {
 
 		signatureValidator := validator.NewHTTPSig(nil)
 
-		_, err := ReceiveRequest(request, streams.NewNilClient(),
+		_, _, err := ReceiveRequest(request, streams.NewNilClient(),
 			WithValidators(&signatureValidator),
 			WithPublicKeyFinder(countingFinder),
 		)
@@ -216,7 +216,7 @@ func TestHTTPSigPointer(t *testing.T) {
 			return sigs.PublicKey{PEM: sigs.EncodePublicPEM(privateKey)}, nil
 		}, sigs.VerifierFields(fields...))
 
-		_, err = ReceiveRequest(request, streams.NewNilClient(), WithValidators(&signatureValidator), WithMaxBodySize(2<<20))
+		_, _, err = ReceiveRequest(request, streams.NewNilClient(), WithValidators(&signatureValidator), WithMaxBodySize(2<<20))
 		require.NoError(t, err)
 	})
 
@@ -238,7 +238,7 @@ func TestHTTPSigPointer(t *testing.T) {
 
 		request, keyFinder := signedActivity(t, actorID, body)
 
-		_, err := ReceiveRequest(request, streams.NewNilClient(),
+		_, _, err := ReceiveRequest(request, streams.NewNilClient(),
 			WithValidators((*validator.HTTPSig)(nil)),
 			WithPublicKeyFinder(keyFinder),
 		)
