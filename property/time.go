@@ -3,7 +3,7 @@ package property
 import (
 	"time"
 
-	"github.com/benpate/hannibal/datetime"
+	"github.com/EmissarySocial/hannibal/datetime"
 	"github.com/benpate/rosetta/deep"
 )
 

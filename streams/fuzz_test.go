@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/uri"
 	"github.com/stretchr/testify/require"
 )

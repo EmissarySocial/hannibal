@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/ranges"
 )

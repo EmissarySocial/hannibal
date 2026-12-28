@@ -3,7 +3,7 @@ package streams
 import (
 	"net/http"
 
-	"github.com/benpate/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/metadata"
 	"github.com/benpate/remote"
 )
 

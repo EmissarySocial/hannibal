@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/streams"
 	"github.com/rs/zerolog/log"
 )
 

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // ExampleRangeDocumentsBefore reads the posts in an outbox that were published at or before

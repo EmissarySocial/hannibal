@@ -3,7 +3,7 @@ package sender
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/ranges"
 	"github.com/stretchr/testify/require"

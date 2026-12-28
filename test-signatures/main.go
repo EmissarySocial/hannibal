@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/EmissarySocial/hannibal/clients"
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/clients"
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/streams"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )

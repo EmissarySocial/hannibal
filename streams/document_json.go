@@ -3,8 +3,8 @@ package streams
 import (
 	"encoding/json"
 
+	"github.com/EmissarySocial/hannibal/property"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/property"
 )
 
 /******************************************

@@ -1,8 +1,8 @@
 package outbox
 
 import (
-	"github.com/benpate/hannibal/datetime"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/datetime"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/rs/zerolog/log"
 )

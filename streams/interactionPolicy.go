@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/EmissarySocial/hannibal/property"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/property"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 )

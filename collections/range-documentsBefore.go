@@ -4,7 +4,7 @@ import (
 	"iter"
 	"time"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // RangeDocumentsBefore returns an iterator over the Documents published at or before a Unix

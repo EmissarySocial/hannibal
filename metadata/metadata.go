@@ -5,7 +5,7 @@
 // attached at load time and never persisted or serialized.
 package metadata
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // Metadata contains server-computed metadata about a single document: persisted document facts,
 // plus per-load values that are never persisted or serialized.

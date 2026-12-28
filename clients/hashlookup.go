@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // HashLookup is a streams.Client wrapper that searches for hash values in a document.

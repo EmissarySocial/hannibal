@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/gowebpki/jcs"
 	"github.com/stretchr/testify/require"

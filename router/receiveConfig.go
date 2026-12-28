@@ -3,8 +3,8 @@ package router
 import (
 	"slices"
 
-	"github.com/benpate/hannibal/sigs"
-	"github.com/benpate/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/validator"
 	"github.com/benpate/re"
 )
 

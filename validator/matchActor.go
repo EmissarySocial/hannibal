@@ -3,7 +3,7 @@ package validator
 import (
 	"net/http"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // MatchActor is a Validator that verifies that the activity

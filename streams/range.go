@@ -4,8 +4,8 @@ import (
 	"iter"
 	"slices"
 
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/sliceof"
 )
 

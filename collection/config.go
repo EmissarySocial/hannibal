@@ -1,7 +1,7 @@
 package collection
 
 import (
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 )
 

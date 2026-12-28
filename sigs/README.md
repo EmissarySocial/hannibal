@@ -2,19 +2,19 @@
 
 Common-Sense HTTP Signatures
 
-<img src="https://github.com/benpate/hannibal/raw/main/meta/sigs.jpg" style="width:100%; display:block; margin-bottom:20px;" alt="Oil painting titled: Signers of the Constitution, by Thomas Pritchard Rossiter (1817-1871)"/>
+<img src="https://github.com/EmissarySocial/hannibal/raw/main/meta/sigs.jpg" style="width:100%; display:block; margin-bottom:20px;" alt="Oil painting titled: Signers of the Constitution, by Thomas Pritchard Rossiter (1817-1871)"/>
 
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/benpate/hannibal/sigs.svg)](https://pkg.go.dev/github.com/benpate/hannibal/sigs)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/benpate/hannibal/go.yml?branch=main)](https://github.com/benpate/hannibal/actions/workflows/go.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/benpate/hannibal?style=flat-square)](https://goreportcard.com/report/github.com/benpate/hannibal)
+[![Go Reference](https://pkg.go.dev/badge/github.com/EmissarySocial/hannibal/sigs.svg)](https://pkg.go.dev/github.com/EmissarySocial/hannibal/sigs)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/benpate/hannibal/go.yml?branch=main)](https://github.com/EmissarySocial/hannibal/actions/workflows/go.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/EmissarySocial/hannibal?style=flat-square)](https://goreportcard.com/report/github.com/EmissarySocial/hannibal)
 [![Codecov](https://img.shields.io/codecov/c/github/benpate/hannibal/sigs.svg?style=flat-square)](https://codecov.io/gh/benpate/hannibal/tree/main/sigs)
 
 This library is a simple-yet-thorough implementation of the IETF HTTP Signatures specification. It aims to be extensively tested and documented, with extensions for you to test and troubleshoot your own implementations.
 
 ## Project Status
 
-This library is used in production as part of [Hannibal](https://github.com/benpate/hannibal) and [Emissary](https://emissary.dev), but it is still under active development and its API may change. If you'd like to use it in your own project, please [reach out](https://mastodon.social/@benpate) — I'm happy to help, and feedback from other developers is very welcome.
+This library is used in production as part of [Hannibal](https://github.com/EmissarySocial/hannibal) and [Emissary](https://emissary.dev), but it is still under active development and its API may change. If you'd like to use it in your own project, please [reach out](https://mastodon.social/@benpate) — I'm happy to help, and feedback from other developers is very welcome.
 
 ## Key Features
 

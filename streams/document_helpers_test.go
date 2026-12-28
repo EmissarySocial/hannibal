@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/property"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/property"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/assert"
 )

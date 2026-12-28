@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
 )
 

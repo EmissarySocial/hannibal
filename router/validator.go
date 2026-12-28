@@ -3,8 +3,8 @@ package router
 import (
 	"net/http"
 
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/validator"
 )
 
 // Validator interface wraps the Validate method, which identifies whether a document
