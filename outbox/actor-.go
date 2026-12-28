@@ -4,7 +4,7 @@ import (
 	"crypto"
 	"iter"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // Actor represents an ActivityPub actor that can send ActivityPub messages

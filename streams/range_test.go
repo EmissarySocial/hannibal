@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"
 	"github.com/stretchr/testify/assert"

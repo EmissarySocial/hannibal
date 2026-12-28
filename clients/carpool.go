@@ -1,7 +1,7 @@
 package clients
 
 import (
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"golang.org/x/sync/singleflight"
 )
 

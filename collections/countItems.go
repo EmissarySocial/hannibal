@@ -1,8 +1,8 @@
 package collections
 
 import (
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // CountItems returns a collection's `totalItems`, or counts its items page by page when it

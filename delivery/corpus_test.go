@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/benpate/hannibal/corpus"
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/corpus"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/benpate/rosetta/sliceof"

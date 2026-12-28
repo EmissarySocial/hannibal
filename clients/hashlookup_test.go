@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EmissarySocial/hannibal/proof"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/proof"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

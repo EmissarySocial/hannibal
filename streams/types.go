@@ -1,6 +1,6 @@
 package streams
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // DocumentCategory returns the higher level category for the provided document type: [Activity, Actor, Collection, Object]
 func DocumentCategory(documentType string) string {

@@ -3,7 +3,7 @@ package delivery
 import (
 	"crypto"
 
-	"github.com/benpate/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/remote"
 )
 

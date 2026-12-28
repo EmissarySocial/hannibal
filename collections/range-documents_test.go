@@ -5,7 +5,7 @@ package collections
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // TestDocuments logs the published dates of up to 100 documents from a live

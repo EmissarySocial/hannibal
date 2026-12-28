@@ -5,7 +5,7 @@ package collections
 import (
 	"testing"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // TestPages logs the IDs of up to 16 pages from a live Mastodon outbox.

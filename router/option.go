@@ -1,7 +1,7 @@
 package router
 
 import (
-	"github.com/benpate/hannibal/sigs"
+	"github.com/EmissarySocial/hannibal/sigs"
 	"github.com/benpate/re"
 )
 

@@ -1,11 +1,11 @@
 # 🐘 Hannibal
 
-<img src="https://github.com/benpate/hannibal/raw/main/meta/logo.jpg" style="width:100%; display:block; margin-bottom:20px;"  alt="Oil painting titled: Hannibal in the Alps, by R.B. Davis">
+<img src="https://github.com/EmissarySocial/hannibal/raw/main/meta/logo.jpg" style="width:100%; display:block; margin-bottom:20px;"  alt="Oil painting titled: Hannibal in the Alps, by R.B. Davis">
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/benpate/hannibal.svg)](https://pkg.go.dev/github.com/benpate/hannibal)
-[![Version](https://img.shields.io/github/v/release/benpate/hannibal?include_prereleases&style=flat-square&color=brightgreen)](https://github.com/benpate/hannibal/releases)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/benpate/hannibal/go.yml?style=flat-square)](https://github.com/benpate/hannibal/actions/workflows/go.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/benpate/hannibal?style=flat-square)](https://goreportcard.com/report/github.com/benpate/hannibal)
+[![Go Reference](https://pkg.go.dev/badge/github.com/EmissarySocial/hannibal.svg)](https://pkg.go.dev/github.com/EmissarySocial/hannibal)
+[![Version](https://img.shields.io/github/v/release/benpate/hannibal?include_prereleases&style=flat-square&color=brightgreen)](https://github.com/EmissarySocial/hannibal/releases)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/benpate/hannibal/go.yml?style=flat-square)](https://github.com/EmissarySocial/hannibal/actions/workflows/go.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/EmissarySocial/hannibal?style=flat-square)](https://goreportcard.com/report/github.com/EmissarySocial/hannibal)
 [![Codecov](https://img.shields.io/codecov/c/github/benpate/hannibal.svg?style=flat-square)](https://codecov.io/gh/benpate/hannibal)
 
 ## Triumphant ActivityPub for Go

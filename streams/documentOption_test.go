@@ -5,8 +5,8 @@ import (
 
 	"net/http"
 
-	"github.com/benpate/hannibal/metadata"
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/metadata"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

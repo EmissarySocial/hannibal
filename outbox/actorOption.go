@@ -3,7 +3,7 @@ package outbox
 import (
 	"iter"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // ActorOption is a function signature that modifies optional settings for an Actor

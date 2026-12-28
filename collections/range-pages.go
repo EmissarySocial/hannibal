@@ -5,8 +5,8 @@ package collections
 import (
 	"iter"
 
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // RangePages returns an iterator over every page of a paged collection. A page that

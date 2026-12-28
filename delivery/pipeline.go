@@ -4,7 +4,7 @@ import (
 	"crypto"
 	"iter"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/remote"
 	"github.com/benpate/turbine/queue"
 )

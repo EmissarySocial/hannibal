@@ -1,8 +1,8 @@
 package clients
 
 import (
+	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/streams"
 )
 
 // CarpoolClient is a streams.Client wrapper that shares each in-progress Load with every other

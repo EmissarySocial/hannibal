@@ -1,6 +1,6 @@
 package property
 
-import "github.com/benpate/hannibal/vocab"
+import "github.com/EmissarySocial/hannibal/vocab"
 
 // String is a property Value that wraps a string.
 type String string

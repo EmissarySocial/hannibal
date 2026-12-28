@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 )
 
 // IsActivityPubContentType returns TRUE if the provided contentType is a valid ActivityPub content type.

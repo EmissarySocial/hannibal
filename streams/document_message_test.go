@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/benpate/hannibal/vocab"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/rosetta/mapof"
 	"github.com/stretchr/testify/require"
 )

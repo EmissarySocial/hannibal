@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal/vocab"
 )
 
 // Context represents the JSON-LD @context of an ActivityStreams document, as an ordered list of entries.

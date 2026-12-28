@@ -3,7 +3,7 @@ package collections
 import (
 	"iter"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // RangeDocuments returns an iterator over every Document in the collection, following pagination.

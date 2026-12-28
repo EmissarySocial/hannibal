@@ -3,7 +3,7 @@ package validator
 import (
 	"net/http"
 
-	"github.com/benpate/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/streams"
 )
 
 // None is a Validator that accepts every activity without checking it, for routes that

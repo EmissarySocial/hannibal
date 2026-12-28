@@ -1,6 +1,6 @@
 package router
 
-import "github.com/benpate/hannibal/streams"
+import "github.com/EmissarySocial/hannibal/streams"
 
 // RouteHandler is a function that handles a specific type of ActivityPub activity.
 // RouteHandlers are registered with the Router object along with the names of the activity

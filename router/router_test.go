@@ -4,11 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/EmissarySocial/hannibal"
+	"github.com/EmissarySocial/hannibal/streams"
+	"github.com/EmissarySocial/hannibal/validator"
+	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
-	"github.com/benpate/hannibal"
-	"github.com/benpate/hannibal/streams"
-	"github.com/benpate/hannibal/validator"
-	"github.com/benpate/hannibal/vocab"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
