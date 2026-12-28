@@ -1,4 +1,4 @@
-module github.com/benpate/hannibal
+module github.com/EmissarySocial/hannibal
 
 go 1.27.5
 
