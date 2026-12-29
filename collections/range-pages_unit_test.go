@@ -333,6 +333,15 @@ func TestRangeDocuments_WithMaxDocuments(t *testing.T) {
 	assert.Equal(t, []string{"https://example.com/1", "https://example.com/2"}, got)
 }
 
+// TestRangeDocuments_WithMaxDocuments_One confirms that the smallest useful cap yields one document
+func TestRangeDocuments_WithMaxDocuments_One(t *testing.T) {
+
+	collection := inlineCollection("https://example.com/1", "https://example.com/2")
+
+	got := collectIDs(RangeDocuments(collection, WithMaxDocuments(1)))
+	assert.Equal(t, []string{"https://example.com/1"}, got)
+}
+
 // TestRangeDocuments_WithMaxDocuments_LessThanOne pins the documented edge: a cap
 // below one yields no documents at all.
 func TestRangeDocuments_WithMaxDocuments_LessThanOne(t *testing.T) {

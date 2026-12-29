@@ -493,3 +493,14 @@ func TestInteractionPolicy_TypedNilValue(t *testing.T) {
 	require.NotPanics(t, func() { policy.AutomaticApproval(vocab.PropertyCanReply) })
 	require.Empty(t, policy.AutomaticApproval(vocab.PropertyCanReply))
 }
+
+// TestIDCollector_Budget confirms that a list is read until the budget is spent, and no further
+func TestIDCollector_Budget(t *testing.T) {
+
+	// The list itself spends one unit, so two are left for its items
+	collector := idCollector{budget: 3}
+	collector.collect([]any{"https://example.com/1", "https://example.com/2", "https://example.com/3"}, 0)
+
+	require.Equal(t, sliceof.String{"https://example.com/1", "https://example.com/2"}, collector.result)
+	require.Zero(t, collector.budget)
+}

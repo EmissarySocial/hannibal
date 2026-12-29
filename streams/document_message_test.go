@@ -231,6 +231,8 @@ func TestIsDirectMessage(t *testing.T) {
 			vocab.PropertyTag: []any{testMention(testFriend)},
 		}), "", true},
 		{"no addressing", create(map[string]any{}, nil), "", false},
+		{"my own message to no one", create(map[string]any{vocab.PropertyActor: testMe}, nil), "", false},
+		{"addressed to me alone, with a known followers collection", create(map[string]any{vocab.PropertyTo: []any{testMe}}, nil), testAudience, true},
 	}
 
 	for _, test := range tests {

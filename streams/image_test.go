@@ -85,6 +85,29 @@ func TestImage_Nil(t *testing.T) {
 	assert.Equal(t, 0, empty.Width())
 }
 
+// TestImage_HasDimensions confirms that a missing or zero dimension is not a dimension, and that
+// an image needs both
+func TestImage_HasDimensions(t *testing.T) {
+
+	check := func(name string, value map[string]any, hasWidth bool, hasHeight bool) {
+		t.Run(name, func(t *testing.T) {
+			image := NewImage(value)
+			assert.Equal(t, hasWidth, image.HasWidth())
+			assert.Equal(t, hasHeight, image.HasHeight())
+			assert.Equal(t, hasWidth && hasHeight, image.HasDimensions())
+			assert.Equal(t, hasWidth && hasHeight, NewDocument(value).HasDimensions())
+		})
+	}
+
+	check("both", map[string]any{vocab.PropertyWidth: 640, vocab.PropertyHeight: 480}, true, true)
+	check("smallest", map[string]any{vocab.PropertyWidth: 1, vocab.PropertyHeight: 1}, true, true)
+	check("width only", map[string]any{vocab.PropertyWidth: 640}, true, false)
+	check("height only", map[string]any{vocab.PropertyHeight: 480}, false, true)
+	check("zero width", map[string]any{vocab.PropertyWidth: 0, vocab.PropertyHeight: 480}, false, true)
+	check("zero height", map[string]any{vocab.PropertyWidth: 640, vocab.PropertyHeight: 0}, true, false)
+	check("neither", map[string]any{}, false, false)
+}
+
 // BenchmarkImage_Accessors reads every accessor of an Image written as a list of one object.
 func BenchmarkImage_Accessors(b *testing.B) {
 

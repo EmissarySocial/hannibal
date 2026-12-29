@@ -88,6 +88,21 @@ func TestDecodeEd25519PublicKey(t *testing.T) {
 	require.Equal(t, expected, publicKey)
 }
 
+// TestDecodeMultibase_LengthLimit confirms that the longest allowed value decodes, and that one
+// character more is refused
+func TestDecodeMultibase_LengthLimit(t *testing.T) {
+
+	longest := multibaseBase58BTC + strings.Repeat("1", maxMultibaseLength-1)
+
+	decoded, err := decodeMultibase(longest)
+	require.NoError(t, err)
+	require.Equal(t, make([]byte, maxMultibaseLength-1), decoded)
+
+	decoded, err = decodeMultibase(longest + "1")
+	require.True(t, derp.IsForbidden(err))
+	require.Nil(t, decoded)
+}
+
 // TestDecodeEd25519PublicKey_Refuses confirms that nothing but a whole Ed25519 Multikey value decodes
 func TestDecodeEd25519PublicKey_Refuses(t *testing.T) {
 
