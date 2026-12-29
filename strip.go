@@ -1,8 +1,8 @@
 package hannibal
 
 import (
-	"github.com/benpate/derp"
 	"github.com/EmissarySocial/hannibal/vocab"
+	"github.com/benpate/derp"
 	"github.com/benpate/rosetta/deep"
 )
 
