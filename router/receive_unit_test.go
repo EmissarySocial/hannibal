@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/EmissarySocial/hannibal/validator"
 	"github.com/EmissarySocial/hannibal/vocab"
 	"github.com/benpate/derp"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -222,6 +225,62 @@ func TestReceiveRequest_BodyTooLarge(t *testing.T) {
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, derp.ErrorCode(err))
 	require.True(t, activity.IsNil())
+}
+
+// TestReadActivity_PrintsOnlyAtTrace confirms that a request, which may be private, is printed only
+// at Trace level, and that a Delete is never printed
+func TestReadActivity_PrintsOnlyAtTrace(t *testing.T) {
+
+	const marker = "PRIVATE-MARKER"
+
+	check := func(name string, level zerolog.Level, activityType string, isPrinted bool) {
+		t.Run(name, func(t *testing.T) {
+
+			original := zerolog.GlobalLevel()
+			t.Cleanup(func() { zerolog.SetGlobalLevel(original) })
+			zerolog.SetGlobalLevel(level)
+
+			request := newActivityRequest(`{"type":"` + activityType + `","content":"` + marker + `"}`)
+
+			printed := captureStdout(t, func() {
+				_, err := readActivity(request, streams.NewNilClient(), NewReceiveConfig())
+				require.NoError(t, err)
+			})
+
+			require.Equal(t, isPrinted, strings.Contains(printed, marker))
+		})
+	}
+
+	check("Trace", zerolog.TraceLevel, vocab.ActivityTypeCreate, true)
+	check("Trace, Delete", zerolog.TraceLevel, vocab.ActivityTypeDelete, false)
+	check("Debug", zerolog.DebugLevel, vocab.ActivityTypeCreate, false)
+	check("Debug, Delete", zerolog.DebugLevel, vocab.ActivityTypeDelete, false)
+	check("Warn", zerolog.WarnLevel, vocab.ActivityTypeCreate, false)
+}
+
+// captureStdout returns everything that a function writes to stdout
+func captureStdout(t *testing.T, action func()) string {
+
+	t.Helper()
+
+	// A file holds any amount of output, where a pipe with no reader would block
+	file, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	require.NoError(t, err)
+
+	original := os.Stdout
+	os.Stdout = file
+
+	t.Cleanup(func() {
+		os.Stdout = original
+		_ = file.Close() // a failed close loses nothing that the test reads
+	})
+
+	action()
+	os.Stdout = original
+
+	content, err := os.ReadFile(file.Name())
+	require.NoError(t, err)
+	return string(content)
 }
 
 // TestReceiveRequest_UnauthorizedNamesTheActivity confirms that the 401 names the activity by
