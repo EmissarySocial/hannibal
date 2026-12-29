@@ -11,9 +11,11 @@ import (
 	"errors"
 	"io"
 	"iter"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -444,8 +446,11 @@ func TestFanOut_Proof(t *testing.T) {
 			WithProof(func(actorID string, stripped map[string]any) (map[string]any, error) {
 				require.Equal(t, testActor, actorID)
 				require.NotContains(t, stripped, "bcc", "the proof must be made over the stripped activity")
-				stripped["proof"] = map[string]any{"type": "DataIntegrityProof"}
-				return stripped, nil
+
+				// The proof is on a copy, as proof.Sign makes it, so only the returned map holds it
+				proven := maps.Clone(stripped)
+				proven["proof"] = map[string]any{"type": "DataIntegrityProof"}
+				return proven, nil
 			}),
 		)
 
@@ -1063,6 +1068,35 @@ func TestOwnerCandidates_ObjectIsAURL(t *testing.T) {
 
 	require.Equal(t, []string{testBob}, test.pipeline.ownerCandidates("https://example.com/followers", activity))
 	require.Empty(t, test.client.loads)
+}
+
+// TestOwnerCandidates_SkipsTheCollection verifies that a collection is never a candidate to own itself
+func TestOwnerCandidates_SkipsTheCollection(t *testing.T) {
+
+	const followersURL = "https://example.com/users/author/followers"
+
+	test := newSendTest(t)
+	activity := map[string]any{"to": []any{followersURL, testBob}}
+
+	require.Equal(t, []string{testBob}, test.pipeline.ownerCandidates(followersURL, activity))
+}
+
+// TestOwnerCandidates_BoundsCandidates verifies that an activity cannot make a send task load a
+// long list of actors
+func TestOwnerCandidates_BoundsCandidates(t *testing.T) {
+
+	test := newSendTest(t)
+	recipients := make([]any, 0, 2*maxOwnerCandidates)
+
+	for index := range 2 * maxOwnerCandidates {
+		recipients = append(recipients, "https://remote.example/users/"+strconv.Itoa(index))
+	}
+
+	candidates := test.pipeline.ownerCandidates("https://remote.example/followers", map[string]any{"to": recipients})
+
+	require.Len(t, candidates, maxOwnerCandidates)
+	require.Equal(t, recipients[0], candidates[0])
+	require.Equal(t, recipients[maxOwnerCandidates-1], candidates[maxOwnerCandidates-1])
 }
 
 // TestSend_KeyCannotSign verifies that nothing is sent unsigned, and that the task is not retried

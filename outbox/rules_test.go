@@ -484,6 +484,41 @@ func TestSendOne_RecipientOnAnotherOrigin(t *testing.T) {
  * Collections in the addressing
  ******************************************/
 
+// TestSend_ReportsAFailedDelivery verifies that Send reports each delivery that fails, and still
+// delivers to the recipients after it
+func TestSend_ReportsAFailedDelivery(t *testing.T) {
+
+	reporter := captureReports(t)
+	server := newRecipientServer(t)
+
+	// Bob's server refuses every delivery
+	refusing := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(refusing.Close)
+
+	bob := refusing.URL + "/users/bob"
+	carol := server.actor("carol")
+
+	actor := newActorOn(t, server)
+	actor.With(WithClient(documentClient{
+		bob:   {vocab.PropertyID: bob, vocab.PropertyType: vocab.ActorTypePerson, vocab.PropertyInbox: refusing.URL + "/inbox"},
+		carol: {vocab.PropertyID: carol, vocab.PropertyType: vocab.ActorTypePerson, vocab.PropertyInbox: server.server.URL + "/inbox?recipient=" + url.QueryEscape(carol)},
+	}))
+
+	message := mapof.Any{vocab.PropertyType: vocab.ActivityTypeCreate}
+
+	actor.Send(message, makeIterator(carol))
+	require.Zero(t, reporter.reported(), "a delivery that succeeds reports nothing")
+
+	server.take()
+	actor.Send(message, makeIterator(bob, carol))
+	require.Equal(t, 1, reporter.reported())
+
+	recipients, _ := server.take()
+	require.Equal(t, []string{carol}, recipients)
+}
+
 // TestSend_CollectionIsSkippedQuietly verifies that a collection that a message names, such as
 // the followers in `cc`, is skipped without a report, while an actor with no inbox is reported
 func TestSend_CollectionIsSkippedQuietly(t *testing.T) {
