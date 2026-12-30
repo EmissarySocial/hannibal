@@ -20,7 +20,7 @@ func EncodePrivatePEM(privateKey *rsa.PrivateKey) (result string) {
 
 	// RULE: x509 panics on a key with missing parts, such as one with no primes
 	defer func() {
-		if recovered := recover(); recovered != nil {
+		if recover() != nil {
 			result = ""
 		}
 	}()

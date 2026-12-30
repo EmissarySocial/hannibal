@@ -248,7 +248,7 @@ func makeSignedDigest(digest []byte, hash crypto.Hash, privateKey crypto.Private
 	// RULE: The standard library panics on a key with missing parts, such as an ECDSA key
 	// with no curve. The value is never attached, because it is a secret.
 	defer func() {
-		if recovered := recover(); recovered != nil {
+		if recover() != nil {
 			result = nil
 			err = derp.Internal(location, "Private key is malformed", fmt.Sprintf("type: %T", privateKey))
 		}

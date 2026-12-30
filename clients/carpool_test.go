@@ -228,7 +228,7 @@ func TestCarpool_PanicIsAnError(t *testing.T) {
 		for index := range errs {
 			done.Go(func() {
 				defer func() {
-					if recovered := recover(); recovered != nil {
+					if recover() != nil {
 						panics.Add(1)
 					}
 				}()

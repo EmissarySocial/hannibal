@@ -189,8 +189,6 @@ func getTestKeys() (crypto.PrivateKey, crypto.PublicKey) {
 		panic(err)
 	}
 
-	testPrivateKey := privateKey.(*rsa.PrivateKey)
-
 	// Decode a Public Key
 	publicKeyPEM := removeTabs(
 		`-----BEGIN RSA PUBLIC KEY-----
@@ -203,7 +201,7 @@ func getTestKeys() (crypto.PrivateKey, crypto.PublicKey) {
 		-----END RSA PUBLIC KEY-----
 		`)
 
-	if testPublicKeyPEM := EncodePublicPEM(testPrivateKey); publicKeyPEM != testPublicKeyPEM {
+	if publicKeyPEM != EncodePublicPEM(privateKey.(*rsa.PrivateKey)) {
 		panic("Public PEMs do not match")
 	}
 

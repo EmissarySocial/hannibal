@@ -50,7 +50,7 @@ func (client *CarpoolClient) Load(url string, options ...any) (streams.Document,
 		// RULE: A panic in the inner client is an error, because singleflight would raise
 		// it again in every rider
 		defer func() {
-			if recovered := recover(); recovered != nil {
+			if recover() != nil {
 				loaded = streams.NilDocument()
 				loadErr = derp.Internal(location, "Recovered from a panic in the inner client", url)
 			}
