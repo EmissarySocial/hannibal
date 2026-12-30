@@ -55,6 +55,8 @@ func TestDocument_HeadTail(t *testing.T) {
 
 	// IsEmptyTail is true once fewer than two items remain.
 	assert.False(t, doc.IsEmptyTail())
+	assert.False(t, tail.IsEmptyTail(), "two items remain")
+	assert.True(t, tail.Tail().IsEmptyTail(), "one item remains")
 	assert.True(t, doc.Head().IsEmptyTail())
 }
 

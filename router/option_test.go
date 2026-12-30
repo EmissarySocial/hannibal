@@ -14,6 +14,7 @@ import (
 	"github.com/EmissarySocial/hannibal/streams"
 	"github.com/EmissarySocial/hannibal/validator"
 	"github.com/benpate/derp"
+	"github.com/benpate/re"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,6 +54,18 @@ func TestNewReceiveConfig_NilOption(t *testing.T) {
 
 	require.Equal(t, []Validator{custom}, config.Validators)
 	require.Equal(t, int64(10), config.MaxBodySize)
+}
+
+// TestWithMaxBodySize_RestoresDefault confirms that a limit of zero or less means the default
+func TestWithMaxBodySize_RestoresDefault(t *testing.T) {
+
+	for _, maxBytes := range []int64{0, -1} {
+		config := NewReceiveConfig(WithMaxBodySize(10), WithMaxBodySize(maxBytes))
+		require.Equal(t, int64(re.DefaultMaximum), config.MaxBodySize, "limit of %d", maxBytes)
+	}
+
+	config := NewReceiveConfig(WithMaxBodySize(1))
+	require.Equal(t, int64(1), config.MaxBodySize)
 }
 
 // TestWithPublicKeyFinder confirms the option swaps the default HTTPSig validator

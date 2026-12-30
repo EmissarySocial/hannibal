@@ -206,6 +206,21 @@ func TestVerify_LargeBody(t *testing.T) {
 	require.Error(t, err, "zero restores the default")
 }
 
+// TestVerify_ZeroBodySizeIsTheDefault verifies that a limit of zero still admits an ordinary body
+func TestVerify_ZeroBodySizeIsTheDefault(t *testing.T) {
+
+	privateKey, keyFinder := defectKey(t)
+
+	for _, maxBytes := range []int64{0, -1} {
+
+		request := httptest.NewRequest(http.MethodPost, "https://example.com/inbox", strings.NewReader(`{"a":1}`))
+		require.NoError(t, Sign(request, "https://example.com/@alice#main-key", privateKey))
+
+		_, err := Verify(request, keyFinder, VerifierMaxBodySize(maxBytes))
+		require.NoError(t, err, "limit of %d", maxBytes)
+	}
+}
+
 // TestSign_Created verifies that a signature over (created) can be verified
 func TestSign_Created(t *testing.T) {
 

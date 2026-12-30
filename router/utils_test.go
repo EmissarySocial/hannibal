@@ -7,6 +7,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// init sets the Warn log level for this package's tests
+func init() {
+	// At Trace level, the router prints every request body, and some of these tests post 1 MB
+	zerolog.SetGlobalLevel(zerolog.WarnLevel)
+}
+
 // TestCanTrace confirms canTrace is TRUE at Trace level and FALSE at Debug level
 func TestCanTrace(t *testing.T) {
 	zerolog.SetGlobalLevel(zerolog.TraceLevel)
