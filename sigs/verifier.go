@@ -112,45 +112,13 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 		Msg("Verifying Signature")
 
 	// Verify the request date
-	if verifier.Timeout > 0 {
-
-		dateString := request.Header.Get(FieldDate)
-
-		// RULE: A verifier that requires the date in the signature requires the header too.
-		// Otherwise a signature made over an empty date would never expire.
-		if (dateString == "") && slice.Contains(verifier.Fields, FieldDate) {
-			return Signature{}, derp.Forbidden(location, "Request must include a Date header")
-		}
-
-		// An empty date is allowed only when the verifier does not require the sender to sign it
-		if dateString != "" {
-
-			date, err := parseDateHeader(dateString)
-
-			if err != nil {
-				return Signature{}, derp.Wrap(err, location, "Invalid Date header.  Must match 'Mon, 02 Jan 2006 15:04:05 GMT'", derp.WithBadRequest())
-			}
-
-			window := time.Duration(verifier.Timeout) * time.Second
-			now := time.Now()
-
-			if date.Before(now.Add(-window)) {
-				return Signature{}, derp.Forbidden(location, "Request date has expired. Must be within the last "+strconv.Itoa(verifier.Timeout)+" seconds")
-			}
-
-			// RULE: A date in the future is refused too, or a sender could make a signature that
-			// stays valid for as long as it likes
-			if date.After(now.Add(window)) {
-				return Signature{}, derp.Forbidden(location, "Request date is in the future. Must be within the next "+strconv.Itoa(verifier.Timeout)+" seconds")
-			}
-		}
+	if err := verifier.verifyDate(request); err != nil {
+		return Signature{}, derp.Wrap(err, location, "Error verifying request date")
 	}
 
 	// Verify the body Digest (default behavior)
-	if verifier.CheckDigest {
-		if err := verifyDigest(request, verifier.maxBodySize(), verifier.BodyDigests...); err != nil {
-			return Signature{}, derp.Wrap(err, location, "Error verifying body digest")
-		}
+	if err := verifier.verifyBody(request); err != nil {
+		return Signature{}, derp.Wrap(err, location, "Error verifying body digest")
 	}
 
 	// Retrieve and parse the Signature from the HTTP Request
@@ -222,38 +190,67 @@ func (verifier *Verifier) Verify(request *http.Request, keyFinder PublicKeyFinde
 	return withOwner(signature, refreshed), nil
 }
 
-// withOwner returns a verified signature with the owner of the key that verified it, when the
-// key's ID does not already name one
-func withOwner(signature Signature, publicKey PublicKey) Signature {
+// verifyDate checks that the request's Date header is within the Verifier's timeout, before or
+// after now
+func (verifier *Verifier) verifyDate(request *http.Request) error {
 
-	// A key with no confirmed owner keeps its own ID, which matches no actor
-	if publicKey.Owner == "" {
-		return signature
+	const location = "hannibal.sigs.Verifier.verifyDate"
+
+	// A Verifier with no timeout does not judge the date
+	if verifier.Timeout <= 0 {
+		return nil
 	}
 
-	// RULE: A key ID with a fragment names its actor already, and no finder can replace it
-	if strings.Contains(signature.KeyID, "#") {
-		return signature
+	dateString := request.Header.Get(FieldDate)
+
+	// RULE: A verifier that requires the date in the signature requires the header too.
+	// Otherwise a signature made over an empty date would never expire.
+	if (dateString == "") && slice.Contains(verifier.Fields, FieldDate) {
+		return derp.Forbidden(location, "Request must include a Date header")
 	}
 
-	// RULE: Only an owner on the key's own origin, because that server is the only one that
-	// can speak for both
-	if uri.NotSameOrigin(publicKey.Owner, signature.KeyID) {
-		return signature
+	// An empty date is allowed only when the verifier does not require the sender to sign it
+	if dateString == "" {
+		return nil
 	}
 
-	signature.Owner = publicKey.Owner
-	return signature
+	date, err := parseDateHeader(dateString)
+
+	if err != nil {
+		return derp.Wrap(err, location, "Invalid Date header.  Must match 'Mon, 02 Jan 2006 15:04:05 GMT'", derp.WithBadRequest())
+	}
+
+	window := time.Duration(verifier.Timeout) * time.Second
+	now := time.Now()
+
+	if date.Before(now.Add(-window)) {
+		return derp.Forbidden(location, "Request date has expired. Must be within the last "+strconv.Itoa(verifier.Timeout)+" seconds")
+	}
+
+	// RULE: A date in the future is refused too, or a sender could make a signature that
+	// stays valid for as long as it likes
+	if date.After(now.Add(window)) {
+		return derp.Forbidden(location, "Request date is in the future. Must be within the next "+strconv.Itoa(verifier.Timeout)+" seconds")
+	}
+
+	// Right on time
+	return nil
 }
 
-// maxBodySize returns the largest body that the Digest check reads
-func (verifier *Verifier) maxBodySize() int64 {
+// verifyBody checks the request's body against its Digest header, if this Verifier requires it
+func (verifier *Verifier) verifyBody(request *http.Request) error {
 
-	if verifier.MaxBodySize <= 0 {
-		return re.DefaultMaximum
+	const location = "hannibal.sigs.Verifier.verifyBody"
+
+	if !verifier.CheckDigest {
+		return nil
 	}
 
-	return verifier.MaxBodySize
+	if err := verifyDigest(request, verifier.maxBodySize(), verifier.BodyDigests...); err != nil {
+		return derp.Wrap(err, location, "Checking digest")
+	}
+
+	return nil
 }
 
 // verifyWithKey decodes a single PEM certificate and tries the Signature against each of the
@@ -291,6 +288,40 @@ func (verifier *Verifier) verifyWithKey(request *http.Request, signature Signatu
 	}
 
 	return derp.Forbidden(location, "No valid signatures found")
+}
+
+// withOwner returns a verified signature with the owner of the key that verified it, when the
+// key's ID does not already name one
+func withOwner(signature Signature, publicKey PublicKey) Signature {
+
+	// A key with no confirmed owner keeps its own ID, which matches no actor
+	if publicKey.Owner == "" {
+		return signature
+	}
+
+	// RULE: A key ID with a fragment names its actor already, and no finder can replace it
+	if strings.Contains(signature.KeyID, "#") {
+		return signature
+	}
+
+	// RULE: Only an owner on the key's own origin, because that server is the only one that
+	// can speak for both
+	if uri.NotSameOrigin(publicKey.Owner, signature.KeyID) {
+		return signature
+	}
+
+	signature.Owner = publicKey.Owner
+	return signature
+}
+
+// maxBodySize returns the largest body that the Digest check reads
+func (verifier *Verifier) maxBodySize() int64 {
+
+	if verifier.MaxBodySize <= 0 {
+		return re.DefaultMaximum
+	}
+
+	return verifier.MaxBodySize
 }
 
 /******************************************
