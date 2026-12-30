@@ -195,6 +195,27 @@ func TestRangePages_SelfLoop(t *testing.T) {
 	assert.Equal(t, 1, loads)
 }
 
+// TestRangePages_NextAlias verifies that a "next" link with an unfamiliar URL ends the walk when
+// the page it loads has the id of a page already yielded
+func TestRangePages_NextAlias(t *testing.T) {
+
+	const pageURL = "https://example.com/outbox?page=1"
+	const aliasURL = "https://example.com/outbox?page=1&again=true"
+
+	page := map[string]any{
+		vocab.PropertyID:    pageURL,
+		vocab.PropertyType:  vocab.CoreTypeCollectionPage,
+		vocab.PropertyItems: []any{map[string]any{vocab.PropertyID: "https://example.com/1"}},
+		vocab.PropertyNext:  aliasURL,
+	}
+
+	loads := 0
+	client := mapClient{documents: map[string]map[string]any{aliasURL: page}, loads: &loads}
+
+	assert.Equal(t, []string{pageURL}, collectIDs(RangePages(streams.NewDocument(page, streams.WithClient(client)))))
+	assert.Equal(t, 1, loads, "the alias is loaded once, and never yielded")
+}
+
 // TestRangePages_DefaultMaxPages confirms the default page cap ends an endless chain
 // of distinct pages, without loading the page past the cap.
 func TestRangePages_DefaultMaxPages(t *testing.T) {

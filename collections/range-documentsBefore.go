@@ -27,20 +27,9 @@ func RangeDocumentsBefore(iterator iter.Seq[streams.Document], beforeUnix int64)
 		// Scan through the range of documents
 		for document := range iterator {
 
-			// Filter out documents published after the "before" date. One published in that
-			// same second is kept.
-			if hasLimit {
-
-				published := document.Published()
-
-				// RULE: A document with no published date is not shown to be before the limit
-				if published.IsZero() {
-					continue
-				}
-
-				if published.After(limitTime) {
-					continue
-				}
+			// Filter out documents that are not shown to be before the limit
+			if hasLimit && !isPublishedBy(document, limitTime) {
+				continue
 			}
 
 			if !yield(document) {
@@ -48,4 +37,18 @@ func RangeDocumentsBefore(iterator iter.Seq[streams.Document], beforeUnix int64)
 			}
 		}
 	}
+}
+
+// isPublishedBy returns TRUE if a document was published at or before the limit. One published
+// in that same second is included.
+func isPublishedBy(document streams.Document, limit time.Time) bool {
+
+	published := document.Published()
+
+	// RULE: A document with no published date is not shown to be before the limit
+	if published.IsZero() {
+		return false
+	}
+
+	return !published.After(limit)
 }

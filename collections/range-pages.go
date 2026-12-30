@@ -40,30 +40,18 @@ func rangePages(collection streams.Document, yield func(streams.Document) bool, 
 	visited := make(map[string]struct{})
 
 	// If this is a collection header, then move to the first page of results.
-	// "first" may be either a URL string (which must be fetched) OR an inline/embedded
-	// page with no "id" (which must be used as-is).
-	if firstPage := collection.First(); firstPage.NotNil() {
+	collection, err := firstPage(collection)
 
-		page, err := loadPage(firstPage)
-
-		if err != nil {
-			return derp.Wrap(err, location, "Loading first page")
-		}
-
-		collection = page
+	if err != nil {
+		return derp.Wrap(err, location, "Loading first page")
 	}
 
 	// As long as we have a valid collection...
 	for pageCount := 1; collection.NotNil(); pageCount++ {
 
 		// RULE: A page already yielded ends the walk, because its "next" chain has cycled
-		if pageID := collection.ID(); pageID != "" {
-
-			if _, seen := visited[pageID]; seen {
-				return nil
-			}
-
-			visited[pageID] = struct{}{}
+		if !markVisited(visited, collection.ID()) {
+			return nil
 		}
 
 		// Send the collection to the caller
@@ -77,21 +65,9 @@ func rangePages(collection streams.Document, yield func(streams.Document) bool, 
 			return nil
 		}
 
-		// A page with no "next" is the last one
-		next := collection.Next()
-
-		if next.IsNil() {
-			return nil
-		}
-
-		// RULE: A link to a page already yielded ends the walk before it is loaded again
-		if _, seen := visited[next.ID()]; seen {
-			return nil
-		}
-
-		// Move to the next page in the collection (if available), loading it from
-		// a URL when necessary.
-		page, err := loadPage(next)
+		// Move to the next page in the collection. After the last page, this is a nil
+		// Document, which has no items and ends the loop.
+		page, err := nextPage(collection, visited)
 
 		if err != nil {
 			return derp.Wrap(err, location, "Loading next page")
@@ -116,6 +92,54 @@ func rangePages(collection streams.Document, yield func(streams.Document) bool, 
 
 	// Fin.
 	return nil
+}
+
+// firstPage returns the first page of a collection, or the collection itself when it names none.
+// "first" may be a URL, which is loaded, or an inline page with no "id", which is used as-is.
+func firstPage(collection streams.Document) (streams.Document, error) {
+
+	first := collection.First()
+
+	if first.IsNil() {
+		return collection, nil
+	}
+
+	return loadPage(first)
+}
+
+// markVisited records the id of a page, and returns FALSE if it was already recorded. A page
+// with no id cannot be recognized again, so it is never recorded.
+func markVisited(visited map[string]struct{}, pageID string) bool {
+
+	if pageID == "" {
+		return true
+	}
+
+	if _, seen := visited[pageID]; seen {
+		return false
+	}
+
+	visited[pageID] = struct{}{}
+	return true
+}
+
+// nextPage returns the page that follows this one, loading it from a URL when necessary. It
+// returns a nil Document when there is none, or when that page was already visited.
+func nextPage(page streams.Document, visited map[string]struct{}) (streams.Document, error) {
+
+	next := page.Next()
+
+	// A page with no "next" is the last one
+	if next.IsNil() {
+		return streams.NilDocument(), nil
+	}
+
+	// RULE: A link to a page already yielded ends the walk before it is loaded again
+	if _, seen := visited[next.ID()]; seen {
+		return streams.NilDocument(), nil
+	}
+
+	return loadPage(next)
 }
 
 // loadPage returns an inline page as-is, and loads a page named by its URL.
