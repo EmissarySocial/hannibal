@@ -5,10 +5,10 @@ go 1.27.5
 require (
 	github.com/benpate/derp v0.51.0
 	github.com/benpate/re v0.8.0
-	github.com/benpate/remote v0.33.0
-	github.com/benpate/rosetta v0.59.0
+	github.com/benpate/remote v0.34.0
+	github.com/benpate/rosetta v0.60.0
 	github.com/benpate/turbine v0.16.0
-	github.com/benpate/uri v0.11.0
+	github.com/benpate/uri v0.12.0
 	github.com/gowebpki/jcs v1.0.2
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/rs/zerolog v1.35.1
