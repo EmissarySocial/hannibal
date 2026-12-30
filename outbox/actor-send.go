@@ -54,18 +54,8 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 		for recipientID := range iterator {
 
-			// Don't send to empty recipients
-			if recipientID == "" {
-				continue
-			}
-
-			// Don't send to the magic public recipient, in any of its spellings
-			if (delivery.Recipient{URL: recipientID}).IsPublic() {
-				continue
-			}
-
-			// Don't send messages to myself
-			if recipientID == actor.actorID {
+			// RULE: Some recipients are never sent a message, such as the Public marker
+			if !actor.canReceive(recipientID) {
 				continue
 			}
 
@@ -75,22 +65,8 @@ func (actor *Actor) Send(message mapof.Any, recipients ...iter.Seq[string]) {
 
 			sent[recipientID] = struct{}{}
 
-			inboxURL, err := actor.inboxOf(recipientID)
-
-			if err != nil {
-				derp.Report(derp.Wrap(err, location, "Unable to find recipient's inbox", recipientID))
-				continue
-			}
-
-			// RULE: A collection that the message names, such as the followers in `cc`, has no
-			// inbox of its own, and is skipped without a report
-			if inboxURL == "" {
-				continue
-			}
-
-			if err := actor.post(inboxURL, stripped); err != nil {
-				derp.Report(derp.Wrap(err, location, "Unable to send message", recipientID))
-			}
+			// One failed delivery does not stop the others
+			actor.sendOrReport(recipientID, stripped)
 		}
 	}
 }
@@ -111,6 +87,47 @@ func (actor *Actor) SendOne(recipientID string, message mapof.Any) error {
 	}
 
 	return actor.sendStripped(recipientID, stripped)
+}
+
+// canReceive returns TRUE if a recipient is someone that this Actor can send a message to
+func (actor *Actor) canReceive(recipientID string) bool {
+
+	// Don't send to empty recipients
+	if recipientID == "" {
+		return false
+	}
+
+	// Don't send to the magic public recipient, in any of its spellings
+	if (delivery.Recipient{URL: recipientID}).IsPublic() {
+		return false
+	}
+
+	// Don't send messages to myself
+	return recipientID != actor.actorID
+}
+
+// sendOrReport delivers a message that contains no blind recipients to one recipient's inbox,
+// and reports a failure instead of returning it
+func (actor *Actor) sendOrReport(recipientID string, message map[string]any) {
+
+	const location = "hannibal.outbox.Actor.sendOrReport"
+
+	inboxURL, err := actor.inboxOf(recipientID)
+
+	if err != nil {
+		derp.Report(derp.Wrap(err, location, "Unable to find recipient's inbox", recipientID))
+		return
+	}
+
+	// RULE: A collection that the message names, such as the followers in `cc`, has no
+	// inbox of its own, and is skipped without a report
+	if inboxURL == "" {
+		return
+	}
+
+	if err := actor.post(inboxURL, message); err != nil {
+		derp.Report(derp.Wrap(err, location, "Unable to send message", recipientID))
+	}
 }
 
 // sendStripped delivers a message that contains no blind recipients to one recipient's inbox
