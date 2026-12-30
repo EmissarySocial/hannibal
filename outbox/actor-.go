@@ -35,7 +35,9 @@ func NewActor(actorID string, privateKey crypto.PrivateKey, options ...ActorOpti
 		actorID:     actorID,
 		publicKeyID: actorID + "#main-key",
 		privateKey:  privateKey,
-		followers:   func(_ func(string) bool) {}, // Default is an empty iterator
+		followers: func(_ func(string) bool) {
+			// Yields nothing, until WithFollowers provides an iterator
+		},
 	}
 
 	// Apply additional options

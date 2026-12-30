@@ -40,4 +40,6 @@ func (client NilClient) Delete(_ string) error {
 
 // SetRootClient is required to implement the Client interface.
 // For this client, SetRootClient is a NOOP
-func (client NilClient) SetRootClient(_ Client) {}
+func (client NilClient) SetRootClient(_ Client) {
+	// NOOP: this client makes no calls through a root client
+}

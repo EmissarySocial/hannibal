@@ -70,5 +70,7 @@ func (noCollections) IsCollection(string) bool {
 
 // Members returns no members
 func (noCollections) Members(string) (iter.Seq[string], error) {
-	return func(func(string) bool) {}, nil
+	return func(func(string) bool) {
+		// Yields nothing, because there are no members
+	}, nil
 }
