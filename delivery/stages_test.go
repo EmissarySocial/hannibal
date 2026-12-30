@@ -125,6 +125,18 @@ func TestExpandRelays(t *testing.T) {
 	require.Equal(t, []Recipient{{URL: testAlice, Field: FieldTo}}, collect(Recipient{URL: testAlice, Field: FieldTo}))
 }
 
+// TestExpandRelays_ReadTwice verifies that a second walk over the same sequence yields the relays
+// again, because each walk counts for itself which relays it has yielded
+func TestExpandRelays_ReadTwice(t *testing.T) {
+
+	recipients := slices.Values([]Recipient{{URL: vocab.NamespacePublic, Field: FieldTo}, {URL: testAlice, Field: FieldCC}})
+	sequence := ExpandRelays(recipients, slices.Values([]string{testRelay}))
+	expected := []Recipient{{URL: testRelay, Field: FieldRelay}, {URL: testAlice, Field: FieldCC}}
+
+	require.Equal(t, expected, slices.Collect(sequence), "first walk")
+	require.Equal(t, expected, slices.Collect(sequence), "second walk")
+}
+
 // TestExpandRelays_NotReadUnlessPublic verifies that the relay list is not touched for an
 // activity that is not public
 func TestExpandRelays_NotReadUnlessPublic(t *testing.T) {

@@ -77,31 +77,46 @@ func ExpandRelays(recipients iter.Seq[Recipient], relays iter.Seq[string]) iter.
 			return
 		}
 
-		relaysSent := false
+		// Copied for each walk, because the sequence may be read more than once
+		unsent := relays
 
 		for recipient := range recipients {
 
-			if !recipient.IsPublic() {
-				if !yield(recipient) {
+			for result := range replaceMarker(recipient, unsent) {
+				if !yield(result) {
 					return
 				}
-				continue
 			}
 
-			// RULE: The Public marker is never a place to deliver to
-			if (recipient.Field != FieldTo) || relaysSent {
-				continue
-			}
-
-			relaysSent = true
-
-			for relayURL := range relays {
-				if !yield(Recipient{URL: relayURL, Field: FieldRelay}) {
-					return
-				}
+			// RULE: Each relay is yielded once, so a second marker finds none left
+			if namesRelays(recipient) {
+				unsent = ranges.Empty[string]()
 			}
 		}
 	}
+}
+
+// replaceMarker yields the relays in place of a Public marker in `to`, and nothing in place of
+// any other marker. A recipient that is not a marker is yielded as it is.
+func replaceMarker(recipient Recipient, relays iter.Seq[string]) iter.Seq[Recipient] {
+
+	if !recipient.IsPublic() {
+		return ranges.Values(recipient)
+	}
+
+	// RULE: The Public marker is never a place to deliver to
+	if !namesRelays(recipient) {
+		return ranges.Empty[Recipient]()
+	}
+
+	return ranges.Map(relays, func(relayURL string) Recipient {
+		return Recipient{URL: relayURL, Field: FieldRelay}
+	})
+}
+
+// namesRelays returns TRUE for a Public marker in `to`, the only one that relays receive
+func namesRelays(recipient Recipient) bool {
+	return recipient.IsPublic() && (recipient.Field == FieldTo)
 }
 
 // ExpandCollections replaces each of the application's own collections with its members, one
@@ -129,34 +144,8 @@ func ExpandCollections(recipients iter.Seq[Recipient], collections Collections, 
 
 		for recipient := range recipients {
 
-			if !collections.IsCollection(recipient.URL) {
-				if !yield(recipient.URL) {
-					return
-				}
-				continue
-			}
-
-			members, err := collections.Members(recipient.URL)
-
-			if err != nil {
-				onError(err)
-				continue
-			}
-
-			// RULE: A collection whose members are nil has none
-			if members == nil {
-				continue
-			}
-
-			for member := range members {
-
-				// RULE: Expansion goes one level deep, so that no collection can loop back on itself
-				if collections.IsCollection(member) {
-					log.Warn().Str("collection", recipient.URL).Str("member", member).Msg("hannibal.delivery: dropped a collection nested inside a collection")
-					continue
-				}
-
-				if !yield(member) {
+			for recipientURL := range expandRecipient(recipient.URL, collections, onError) {
+				if !yield(recipientURL) {
 					return
 				}
 			}
@@ -168,6 +157,34 @@ func ExpandCollections(recipients iter.Seq[Recipient], collections Collections, 
 // ExpandCollections no onError
 func reportCollectionError(err error) {
 	derp.Report(derp.Wrap(err, "hannibal.delivery.ExpandCollections", "Reading collection members"))
+}
+
+// expandRecipient yields the members of a collection, or the recipient itself when it is not one.
+// A collection that cannot be read is handed to onError, and yields nothing.
+func expandRecipient(recipientURL string, collections Collections, onError func(error)) iter.Seq[string] {
+
+	if !collections.IsCollection(recipientURL) {
+		return ranges.Values(recipientURL)
+	}
+
+	members, err := collections.Members(recipientURL)
+
+	if err != nil {
+		onError(err)
+		return ranges.Empty[string]()
+	}
+
+	// RULE: Expansion goes one level deep, so that no collection can loop back on itself.
+	// A collection whose members are nil has none, and Filter yields nothing for it.
+	return ranges.Filter(members, func(member string) bool {
+
+		if collections.IsCollection(member) {
+			log.Warn().Str("collection", recipientURL).Str("member", member).Msg("hannibal.delivery: dropped a collection nested inside a collection")
+			return false
+		}
+
+		return true
+	})
 }
 
 // Deduplicate yields each URL the first time it appears, so that someone who is in several
